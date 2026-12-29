@@ -5,6 +5,8 @@
 export class HudController {
   constructor() {
     this.hud = document.getElementById("hud");
+    this.score = document.getElementById("hud-score");
+    this.lap = document.getElementById("hud-lap");
     this.fps = document.getElementById("hud-fps");
     this.speed = document.getElementById("hud-speed");
     this.gravity = document.getElementById("hud-gravity");
@@ -33,7 +35,13 @@ export class HudController {
     this.hud.classList.remove("hidden");
   }
 
-  update({ fps, speed, gravityInverted, surfaceLabel }) {
+  update({ fps, speed, gravityInverted, surfaceLabel, score, lap, totalLaps }) {
+    if (this.score) {
+      this.score.textContent = String(score ?? 0);
+    }
+    if (this.lap && lap !== undefined) {
+      this.lap.innerHTML = `${lap}<small>/${totalLaps ?? 3}</small>`;
+    }
     this.fps.textContent = String(fps);
     this.speed.textContent = String(Math.round(speed)).padStart(3, "0");
 

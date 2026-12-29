@@ -131,10 +131,11 @@ export class GravityKartGame {
     );
     if (collided) {
       this.shakeTimer = 0.22;
+      this.track.recordCollision();
     }
     this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
-    this.track.update(dt, this.kart.speed);
+    this.track.update(dt, this.kart.speed, this.mode === "playing");
 
     if (this.mode === "playing") {
       this.tutorial.update(dt, {
@@ -149,6 +150,9 @@ export class GravityKartGame {
       speed: Math.abs(this.kart.speed),
       gravityInverted: this.kart.gravityInverted,
       surfaceLabel: this.kart.surfaceLabel,
+      score: this.track.score,
+      lap: this.track.currentLap,
+      totalLaps: this.track.totalLaps,
     });
 
     this.input.endFrame();

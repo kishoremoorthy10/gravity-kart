@@ -26,29 +26,50 @@ export class TrackEnvironment {
     this.currentLap = 1;
     this.totalLaps = 3;
     this.boostCooldown = 0;
+
+    // Clean corner & score tracking
+    this.score = 0;
+    this.cleanStreak = 0;
+    this.currentSectionHadCollision = false;
+    this.lastSectionId = -1;
+    this.cornerBonusFlash = 0;
   }
 
   _buildCircuit() {
     const segs = [];
+    let sectionCounter = 0;
     const pushSection = (count, props) => {
+      const sectionId = sectionCounter;
+      sectionCounter += 1;
       for (let i = 0; i < count; i += 1) {
         segs.push({
+          sectionId,
           curve: props.curve || 0,
           widthScale: props.widthScale || 1.0,
           split: Boolean(props.split),
           gravityZone: props.gravityZone || "any", // "any" | "normal" | "inverted"
+          targetSurface: props.targetSurface ?? null, // 0 floor, 1 right wall, 2 ceiling, 3 left wall
           platform: Boolean(props.platform),
           boost: props.boost ? i % 4 === 0 : false,
           gate: Boolean(props.gate && i === 0),
+          isCorner: Math.abs(props.curve || 0) >= 0.45,
           label: props.label || "",
         });
       }
     };
 
     // Start straight
-    pushSection(16, { curve: 0, widthScale: 1.05, boost: true });
-    // Turn 1: Sweeping right curve
-    pushSection(20, { curve: 0.65, widthScale: 0.96, platform: true });
+    pushSection(16, { curve: 0, widthScale: 1.05, boost: true, targetSurface: 0 });
+    // Sharp Turn 1: Vertical Right Wall
+    pushSection(20, {
+      curve: 0.9,
+      widthScale: 0.94,
+      platform: true,
+      gravityZone: "inverted",
+      targetSurface: 1,
+      gate: true,
+      label: "RIGHT WALL TURN",
+    });
     // Split alternate route #1 (Left: Safe Wide | Right: Tight Boost Shortcut)
     pushSection(24, {
       curve: 0,
@@ -58,21 +79,29 @@ export class TrackEnvironment {
       gate: true,
       label: "SPLIT ROUTE",
     });
-    // Chicane S-curve
-    pushSection(16, { curve: -0.75, widthScale: 0.9 });
-    pushSection(16, { curve: 0.85, widthScale: 0.9 });
-    // Gravity-switch inverted deck
+    // Sharp Chicane S-curve onto Left Wall
+    pushSection(16, {
+      curve: -0.95,
+      widthScale: 0.9,
+      gravityZone: "inverted",
+      targetSurface: 3,
+      gate: true,
+      label: "LEFT WALL CHICANE",
+    });
+    pushSection(16, { curve: 0.85, widthScale: 0.9, platform: true });
+    // Ceiling-driving section
     pushSection(24, {
-      curve: 0.35,
+      curve: 0.4,
       widthScale: 0.95,
       gravityZone: "inverted",
+      targetSurface: 2,
       platform: true,
       gate: true,
-      label: "INVERT GRAVITY",
+      label: "CEILING SECTION",
     });
     // Split alternate route #2 with curve
     pushSection(20, {
-      curve: -0.45,
+      curve: -0.55,
       widthScale: 1.15,
       split: true,
       gravityZone: "any",
@@ -85,9 +114,10 @@ export class TrackEnvironment {
       curve: 0,
       widthScale: 1.05,
       gravityZone: "normal",
+      targetSurface: 0,
       boost: true,
       gate: true,
-      label: "NORMAL GRAVITY",
+      label: "FLOOR SPRINT",
     });
 
     return segs;
@@ -129,6 +159,16 @@ export class TrackEnvironment {
     this.position = 0;
     this.currentLap = 1;
     this.boostCooldown = 0;
+    this.score = 0;
+    this.cleanStreak = 0;
+    this.currentSectionHadCollision = false;
+    this.lastSectionId = -1;
+    this.cornerBonusFlash = 0;
+  }
+
+  recordCollision() {
+    this.currentSectionHadCollision = true;
+    this.cleanStreak = 0;
   }
 
   getSegmentAt(worldZ) {
@@ -167,8 +207,9 @@ export class TrackEnvironment {
     };
   }
 
-  update(dt, speed) {
+  update(dt, speed, isPlaying = false) {
     this.boostCooldown = Math.max(0, this.boostCooldown - dt);
+    this.cornerBonusFlash = Math.max(0, this.cornerBonusFlash - dt * 1.4);
     const prevPos = this.position;
     this.position += speed * dt * 1.35;
 
@@ -179,6 +220,19 @@ export class TrackEnvironment {
       }
     } else if (this.position < 0) {
       this.position += this.trackLength;
+    }
+
+    if (isPlaying) {
+      const seg = this.getSegmentAt(this.position);
+      if (this.lastSectionId !== -1 && seg.sectionId !== this.lastSectionId) {
+        if (!this.currentSectionHadCollision) {
+          this.cleanStreak += 1;
+          this.score += 250 * Math.min(this.cleanStreak, 4);
+          this.cornerBonusFlash = 1;
+        }
+        this.currentSectionHadCollision = false;
+      }
+      this.lastSectionId = seg.sectionId;
     }
   }
 
