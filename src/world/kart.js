@@ -1,58 +1,177 @@
 import { CONFIG } from "../config.js";
 
 /**
- * Placeholder futuristic hover-kart entity for Phase 1.
- * Provides smooth visual steering, hover bob, thruster glow, and gravity polarity tint.
- * Full track physics, drifting, and collision will plug in during Phase 2.
+ * Player-controlled futuristic gravity kart.
+ * Handles acceleration, braking, smooth speed-dependent steering with drift feel,
+ * barrier collision detection with bounce & sparks, and high-detail canvas rendering.
  */
 export class KartEntity {
   constructor(centerX, baseY) {
     this.centerX = centerX;
     this.baseY = baseY;
-    this.offsetX = 0; // Normalized track offset (-1 to 1)
-    this.tilt = 0;
+
+    // Spatial & physics state
+    this.offsetX = 0; // Normalized position across track (-1..1)
+    this.velX = 0; // Normalized lateral velocity
     this.speed = CONFIG.ENVIRONMENT.cruiseSpeed;
+    this.tilt = 0; // Visual roll angle (radians)
+    this.pitch = 0; // Visual forward/back pitch offset (px)
+    this.throttleInput = 0;
+
+    // Gravity state
     this.gravityInverted = false;
+    this.gravityFlash = 0;
+
+    // Collision feedback
+    this.collisionTimer = 0;
+    this.collisionSide = 0; // -1 left, 1 right
+    this.sparks = [];
   }
 
   reset() {
     this.offsetX = 0;
-    this.tilt = 0;
+    this.velX = 0;
     this.speed = CONFIG.ENVIRONMENT.cruiseSpeed;
+    this.tilt = 0;
+    this.pitch = 0;
+    this.throttleInput = 0;
     this.gravityInverted = false;
+    this.gravityFlash = 0;
+    this.collisionTimer = 0;
+    this.collisionSide = 0;
+    this.sparks = [];
   }
 
   toggleGravity() {
     this.gravityInverted = !this.gravityInverted;
+    this.gravityFlash = 1;
   }
 
+  _spawnSparks(side, count = 8) {
+    const x = this.centerX + this.offsetX * 360 + side * 52;
+    const y = this.baseY + 8;
+    for (let i = 0; i < count; i += 1) {
+      this.sparks.push({
+        x,
+        y,
+        vx: -side * (120 + Math.random() * 220),
+        vy: -80 - Math.random() * 160,
+        life: 0.25 + Math.random() * 0.2,
+        maxLife: 0.45,
+      });
+    }
+  }
+
+  _updateSparks(dt) {
+    for (let i = this.sparks.length - 1; i >= 0; i -= 1) {
+      const s = this.sparks[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vy += 420 * dt;
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.sparks.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * Updates kart physics and barrier collisions.
+   * Returns true on the frame a barrier collision occurs.
+   */
   update(dt, steering, throttle, isPlaying) {
-    const { cruiseSpeed, maxSpeed } = CONFIG.ENVIRONMENT;
+    const env = CONFIG.ENVIRONMENT;
+    const phys = CONFIG.KART;
+    let collided = false;
+
+    this.throttleInput = isPlaying ? throttle : 0;
+    this.gravityFlash = Math.max(0, this.gravityFlash - dt * 3.5);
+    this.collisionTimer = Math.max(0, this.collisionTimer - dt * 3.2);
+    this._updateSparks(dt);
 
     if (!isPlaying) {
+      // Smooth showcase drift on title screen
       this.offsetX += (0 - this.offsetX) * Math.min(1, dt * 4);
+      this.velX = 0;
       this.tilt += (0 - this.tilt) * Math.min(1, dt * 6);
-      this.speed += (cruiseSpeed - this.speed) * Math.min(1, dt * 3);
-      return;
+      this.pitch += (0 - this.pitch) * Math.min(1, dt * 6);
+      this.speed += (env.cruiseSpeed - this.speed) * Math.min(1, dt * 3);
+      return false;
     }
 
-    const lateralSpeed = 1.65;
-    this.offsetX += steering * lateralSpeed * dt;
-    this.offsetX = Math.max(-0.78, Math.min(0.78, this.offsetX));
+    // 1. Longitudinal acceleration, braking, and drag
+    if (throttle > 0) {
+      this.speed += phys.acceleration * dt;
+    } else if (throttle < 0) {
+      if (this.speed > 0) {
+        this.speed -= phys.braking * dt;
+      } else {
+        this.speed += throttle * (phys.acceleration * 0.5) * dt;
+      }
+    } else {
+      // Natural aerodynamic drag toward 0
+      if (this.speed > 0) {
+        this.speed = Math.max(0, this.speed - phys.drag * dt);
+      } else if (this.speed < 0) {
+        this.speed = Math.min(0, this.speed + phys.drag * dt);
+      }
+    }
 
-    const targetTilt = steering * 0.16;
-    this.tilt += (targetTilt - this.tilt) * Math.min(1, dt * 10);
+    this.speed = Math.max(phys.reverseMax, Math.min(env.maxSpeed, this.speed));
 
-    const targetSpeed =
-      throttle > 0 ? maxSpeed : throttle < 0 ? 110 : cruiseSpeed;
-    this.speed += (targetSpeed - this.speed) * Math.min(1, dt * 3.5);
+    // 2. Smooth speed-dependent steering & lateral momentum
+    const speedFactor = 0.45 + 0.55 * Math.min(1, Math.abs(this.speed) / 260);
+    const steerDirection = this.speed < -10 ? -steering : steering;
+
+    this.velX += steerDirection * phys.steerAccel * speedFactor * dt;
+    // Apply lateral damping for responsive grip without abrupt stops
+    const damping = Math.exp(-phys.lateralDamping * dt);
+    this.velX *= damping;
+    this.velX = Math.max(-phys.maxLateralSpeed, Math.min(phys.maxLateralSpeed, this.velX));
+
+    this.offsetX += this.velX * dt;
+
+    // 3. Basic neon barrier collision detection & bounce
+    if (this.offsetX > phys.trackBound) {
+      this.offsetX = phys.trackBound;
+      if (this.velX > 0.15) {
+        collided = true;
+        this.collisionTimer = 1;
+        this.collisionSide = 1;
+        this._spawnSparks(1);
+      }
+      this.velX = -Math.abs(this.velX) * phys.bounceDamping;
+      this.speed *= phys.collisionSpeedLoss;
+    } else if (this.offsetX < -phys.trackBound) {
+      this.offsetX = -phys.trackBound;
+      if (this.velX < -0.15) {
+        collided = true;
+        this.collisionTimer = 1;
+        this.collisionSide = -1;
+        this._spawnSparks(-1);
+      }
+      this.velX = Math.abs(this.velX) * phys.bounceDamping;
+      this.speed *= phys.collisionSpeedLoss;
+    }
+
+    // 4. Visual roll & pitch response
+    const targetTilt = this.velX * 0.12 + steering * 0.06;
+    this.tilt += (targetTilt - this.tilt) * Math.min(1, dt * 12);
+
+    const targetPitch = throttle > 0 ? -6 : throttle < 0 ? 7 : 0;
+    this.pitch += (targetPitch - this.pitch) * Math.min(1, dt * 8);
+
+    return collided;
   }
 
   render(ctx, time) {
     const accent = this.gravityInverted
       ? CONFIG.THEME.kartInverted
       : CONFIG.THEME.kartAccent;
-    const hoverY = Math.sin(time * 5.2) * 5;
+    const secondary = this.gravityInverted ? "#fbbf24" : "#22d3ee";
+    const hoverY = Math.sin(time * 5.2) * 4.5 + this.pitch;
+    const speedRatio = Math.max(0, this.speed / CONFIG.ENVIRONMENT.maxSpeed);
+
     const x = this.centerX + this.offsetX * 360;
     const y = this.baseY + hoverY;
 
@@ -60,84 +179,177 @@ export class KartEntity {
     ctx.translate(x, y);
     ctx.rotate(this.tilt);
 
-    // Ground hover shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    // 1. Ground shadow (stays on track surface)
+    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
     ctx.beginPath();
-    ctx.ellipse(0, 42 - hoverY * 0.5, 58, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 44 - hoverY * 0.55, 62, 13, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Anti-gravity underglow
-    const glow = ctx.createRadialGradient(0, 26, 4, 0, 26, 62);
-    glow.addColorStop(0, accent);
-    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = glow;
-    ctx.globalAlpha = 0.45;
+    // 2. Anti-gravity underglow ring
+    const underGlow = ctx.createRadialGradient(0, 26, 6, 0, 26, 68);
+    underGlow.addColorStop(0, accent);
+    underGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = underGlow;
+    ctx.globalAlpha = 0.35 + speedRatio * 0.25 + this.gravityFlash * 0.3;
     ctx.beginPath();
-    ctx.ellipse(0, 26, 60, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 26, 64, 18, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Rear thruster flares
-    const pulse = 0.85 + 0.15 * Math.sin(time * 24);
-    ctx.fillStyle = accent;
-    ctx.shadowColor = accent;
+    // 3. Dynamic plasma thruster plumes (scale with throttle & speed)
+    const flameBase = 10 + speedRatio * 22 + (this.throttleInput > 0 ? 12 : 0);
+    const flicker = 0.85 + 0.15 * Math.sin(time * 38);
+    const flameLen = flameBase * flicker;
+
+    ctx.save();
+    ctx.shadowColor = secondary;
     ctx.shadowBlur = 18;
-    ctx.beginPath();
-    ctx.ellipse(-20, 18, 10 * pulse, 6 * pulse, 0, 0, Math.PI * 2);
-    ctx.ellipse(20, 18, 10 * pulse, 6 * pulse, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
+    for (const tx of [-20, 20]) {
+      const grad = ctx.createLinearGradient(tx, 18, tx, 18 + flameLen);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.3, secondary);
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(tx - 8, 18);
+      ctx.lineTo(tx + 8, 18);
+      ctx.lineTo(tx, 18 + flameLen);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
 
-    // Side hover pods
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = accent;
+    // 4. Side hover-engine pods
+    ctx.fillStyle = "#162033";
+    ctx.strokeStyle = this.collisionTimer > 0.2 ? "#fbbf24" : accent;
     ctx.lineWidth = 2;
+
+    // Left pod
     ctx.beginPath();
-    ctx.moveTo(-54, 16);
-    ctx.lineTo(-34, -8);
-    ctx.lineTo(-18, -4);
+    ctx.moveTo(-60, 14);
+    ctx.lineTo(-44, -14);
+    ctx.lineTo(-24, -10);
     ctx.lineTo(-28, 22);
+    ctx.lineTo(-52, 24);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
+    // Right pod
     ctx.beginPath();
-    ctx.moveTo(54, 16);
-    ctx.lineTo(34, -8);
-    ctx.lineTo(18, -4);
+    ctx.moveTo(60, 14);
+    ctx.lineTo(44, -14);
+    ctx.lineTo(24, -10);
     ctx.lineTo(28, 22);
+    ctx.lineTo(52, 24);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Main chassis
-    ctx.fillStyle = CONFIG.THEME.kartBody;
-    ctx.beginPath();
-    ctx.moveTo(0, -34);
-    ctx.lineTo(28, 6);
-    ctx.lineTo(22, 22);
-    ctx.lineTo(-22, 22);
-    ctx.lineTo(-28, 6);
-    ctx.closePath();
-    ctx.fill();
+    // Pod intake vents
+    ctx.fillStyle = accent;
+    ctx.fillRect(-46, -6, 12, 4);
+    ctx.fillRect(34, -6, 12, 4);
 
-    // Cockpit visor
+    // 5. Rear aerodynamic spoiler wing
     ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(12, 2);
-    ctx.lineTo(-12, 2);
+    ctx.moveTo(-42, 6);
+    ctx.lineTo(42, 6);
+    ctx.lineTo(48, 16);
+    ctx.lineTo(-48, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 6. Sculpted main chassis
+    const bodyGrad = ctx.createLinearGradient(0, -40, 0, 24);
+    bodyGrad.addColorStop(0, "#f8fafc");
+    bodyGrad.addColorStop(0.55, "#cbd5e1");
+    bodyGrad.addColorStop(1, "#64748b");
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -42); // Nose tip
+    ctx.lineTo(14, -22);
+    ctx.lineTo(28, 6);
+    ctx.lineTo(22, 24);
+    ctx.lineTo(-22, 24);
+    ctx.lineTo(-28, 6);
+    ctx.lineTo(-14, -22);
     ctx.closePath();
     ctx.fill();
 
-    // Energy spine stripe
+    // Racing trim stripes
     ctx.strokeStyle = accent;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(0, -32);
-    ctx.lineTo(0, 20);
+    ctx.moveTo(0, -40);
+    ctx.lineTo(0, 22);
     ctx.stroke();
 
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-11, -18);
+    ctx.lineTo(-18, 18);
+    ctx.moveTo(11, -18);
+    ctx.lineTo(18, 18);
+    ctx.stroke();
+
+    // 7. Cockpit visor canopy with glass highlight
+    const visorGrad = ctx.createLinearGradient(-10, -24, 12, 4);
+    visorGrad.addColorStop(0, "#020617");
+    visorGrad.addColorStop(0.5, "#0f172a");
+    visorGrad.addColorStop(1, "#1e293b");
+    ctx.fillStyle = visorGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -26);
+    ctx.lineTo(13, -2);
+    ctx.lineTo(9, 8);
+    ctx.lineTo(-9, 8);
+    ctx.lineTo(-13, -2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Specular glint on canopy
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-3, -20);
+    ctx.lineTo(-8, -3);
+    ctx.stroke();
+
+    // 8. Rear brake light bar (brightens when braking)
+    const isBraking = this.throttleInput < 0;
+    ctx.fillStyle = isBraking ? "#ff2a55" : "#7f1d1d";
+    if (isBraking) {
+      ctx.shadowColor = "#ff2a55";
+      ctx.shadowBlur = 14;
+    }
+    ctx.fillRect(-16, 18, 32, 4);
+    ctx.shadowBlur = 0;
+
+    // 9. Collision spark flash ring
+    if (this.collisionTimer > 0.1) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${this.collisionTimer.toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(this.collisionSide * 58, -14);
+      ctx.lineTo(this.collisionSide * 58, 22);
+      ctx.stroke();
+    }
+
     ctx.restore();
+
+    // 10. Render world-space barrier sparks
+    for (const s of this.sparks) {
+      const alpha = Math.max(0, s.life / s.maxLife);
+      ctx.fillStyle = `rgba(251, 191, 36, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2.5 * alpha + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }

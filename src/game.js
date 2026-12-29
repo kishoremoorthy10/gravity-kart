@@ -32,6 +32,7 @@ export class GravityKartGame {
 
     this.mode = "title"; // "title" | "playing" | "paused"
     this.elapsedTime = 0;
+    this.shakeTimer = 0;
 
     this.loop = new GameLoop({
       update: (dt) => this.update(dt),
@@ -108,12 +109,22 @@ export class GravityKartGame {
     const steering = this.mode === "playing" ? this.input.getSteering() : 0;
     const throttle = this.mode === "playing" ? this.input.getThrottle() : 0;
 
-    this.kart.update(dt, steering, throttle, this.mode === "playing");
+    const collided = this.kart.update(
+      dt,
+      steering,
+      throttle,
+      this.mode === "playing"
+    );
+    if (collided) {
+      this.shakeTimer = 0.22;
+    }
+    this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+
     this.track.update(dt, this.kart.speed);
 
     this.hud.update({
       fps: this.loop.fps,
-      speed: this.kart.speed,
+      speed: Math.abs(this.kart.speed),
       gravityInverted: this.kart.gravityInverted,
     });
 
@@ -123,7 +134,17 @@ export class GravityKartGame {
   render() {
     const ctx = this.scaler.ctx;
     this.scaler.clear();
+
+    ctx.save();
+    if (this.shakeTimer > 0) {
+      const intensity = (this.shakeTimer / 0.22) * 5;
+      const sx = (Math.random() * 2 - 1) * intensity;
+      const sy = (Math.random() * 2 - 1) * intensity;
+      ctx.translate(sx, sy);
+    }
+
     this.track.render(ctx, this.elapsedTime, this.kart.gravityInverted);
     this.kart.render(ctx, this.elapsedTime);
+    ctx.restore();
   }
 }

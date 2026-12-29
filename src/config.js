@@ -28,12 +28,26 @@ export const CONFIG = {
     kartInverted: "#f43f5e",
   },
 
-  // Initial environment & kart defaults (expanded in Phase 2+)
+  // Initial environment & kart defaults
   ENVIRONMENT: {
     horizonRatio: 0.42,
     starCount: 70,
-    cruiseSpeed: 280, // Visual scroll speed during idle/preview/cruise
-    maxSpeed: 520,
+    cruiseSpeed: 180, // Idle preview scroll speed on title screen
+    maxSpeed: 640,
     boostSpeed: 760,
+  },
+
+  // Player kart physics tuning
+  KART: {
+    acceleration: 520,
+    braking: 760,
+    reverseMax: -140,
+    drag: 165,
+    steerAccel: 7.2,
+    lateralDamping: 5.5,
+    maxLateralSpeed: 2.1,
+    trackBound: 0.74, // Normalized edge before neon barrier collision
+    bounceDamping: 0.55,
+    collisionSpeedLoss: 0.82,
   },
 };
