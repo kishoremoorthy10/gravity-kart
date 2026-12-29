@@ -1,18 +1,96 @@
 import { CONFIG } from "../config.js";
 
 /**
- * Renders the futuristic anti-gravity racing environment:
- * deep orbital sky, twinkling starfield, horizon glow, parallax skyline,
- * perspective grid ground, neon track deck, lane dividers, and boost chevrons.
+ * Challenging multi-segment futuristic racing track with:
+ * - Sweeping corners, chicanes, and S-curves
+ * - Split alternate racing routes (dual lanes with center divider)
+ * - Gravity-switch platforms & overhead gate arches
+ * - Boost pads and clear safe-driving road boundaries
+ * - Live top-down mini-map showing the full circuit layout
  */
 export class TrackEnvironment {
   constructor(width, height) {
     this.width = width;
     this.height = height;
     this.horizonY = Math.floor(height * CONFIG.ENVIRONMENT.horizonRatio);
-    this.scrollZ = 0;
+
     this.stars = this._createStars(CONFIG.ENVIRONMENT.starCount);
     this.skyline = this._createSkyline();
+
+    // Circuit segment definition (160 segments = 1 full lap)
+    this.segmentLength = 120;
+    this.segments = this._buildCircuit();
+    this.trackLength = this.segments.length * this.segmentLength;
+
+    this.position = 0; // Distance along track (world units)
+    this.currentLap = 1;
+    this.totalLaps = 3;
+    this.boostCooldown = 0;
+  }
+
+  _buildCircuit() {
+    const segs = [];
+    const pushSection = (count, props) => {
+      for (let i = 0; i < count; i += 1) {
+        segs.push({
+          curve: props.curve || 0,
+          widthScale: props.widthScale || 1.0,
+          split: Boolean(props.split),
+          gravityZone: props.gravityZone || "any", // "any" | "normal" | "inverted"
+          platform: Boolean(props.platform),
+          boost: props.boost ? i % 4 === 0 : false,
+          gate: Boolean(props.gate && i === 0),
+          label: props.label || "",
+        });
+      }
+    };
+
+    // Start straight
+    pushSection(16, { curve: 0, widthScale: 1.05, boost: true });
+    // Turn 1: Sweeping right curve
+    pushSection(20, { curve: 0.65, widthScale: 0.96, platform: true });
+    // Split alternate route #1 (Left: Safe Wide | Right: Tight Boost Shortcut)
+    pushSection(24, {
+      curve: 0,
+      widthScale: 1.18,
+      split: true,
+      boost: true,
+      gate: true,
+      label: "SPLIT ROUTE",
+    });
+    // Chicane S-curve
+    pushSection(16, { curve: -0.75, widthScale: 0.9 });
+    pushSection(16, { curve: 0.85, widthScale: 0.9 });
+    // Gravity-switch inverted deck
+    pushSection(24, {
+      curve: 0.35,
+      widthScale: 0.95,
+      gravityZone: "inverted",
+      platform: true,
+      gate: true,
+      label: "INVERT GRAVITY",
+    });
+    // Split alternate route #2 with curve
+    pushSection(20, {
+      curve: -0.45,
+      widthScale: 1.15,
+      split: true,
+      gravityZone: "any",
+      boost: true,
+      gate: true,
+      label: "ALT PATH",
+    });
+    // Final fast straight back to start
+    pushSection(24, {
+      curve: 0,
+      widthScale: 1.05,
+      gravityZone: "normal",
+      boost: true,
+      gate: true,
+      label: "NORMAL GRAVITY",
+    });
+
+    return segs;
   }
 
   _createStars(count) {
@@ -35,7 +113,6 @@ export class TrackEnvironment {
       const w = 28 + Math.random() * 64;
       const h = 24 + Math.random() * 110;
       const distFromCenter = Math.abs(x + w / 2 - this.width / 2) / (this.width / 2);
-      // Keep the center horizon open for the vanishing point sun/glow
       const heightScale = 0.25 + distFromCenter * 0.95;
       blocks.push({
         x,
@@ -48,11 +125,64 @@ export class TrackEnvironment {
     return blocks;
   }
 
-  update(dt, speed) {
-    this.scrollZ = (this.scrollZ + speed * dt * 0.004) % 1;
+  reset() {
+    this.position = 0;
+    this.currentLap = 1;
+    this.boostCooldown = 0;
   }
 
-  render(ctx, time, inverted = false) {
+  getSegmentAt(worldZ) {
+    const idx =
+      ((Math.floor(worldZ / this.segmentLength) % this.segments.length) +
+        this.segments.length) %
+      this.segments.length;
+    return this.segments[idx];
+  }
+
+  getProgress() {
+    return this.position / this.trackLength;
+  }
+
+  /**
+   * Returns collision bounds & surface properties at the player's current position.
+   * @param {number} offsetX Normalized lateral offset (-1..1)
+   */
+  getTrackState(offsetX) {
+    const seg = this.getSegmentAt(this.position);
+    const outerBound = 0.76 * seg.widthScale;
+    const onBoost =
+      seg.boost &&
+      ((!seg.split && Math.abs(offsetX) < 0.22) ||
+        (seg.split && offsetX > 0.34 && offsetX < 0.66));
+
+    return {
+      curve: seg.curve,
+      outerBound,
+      split: seg.split,
+      dividerHalfWidth: 0.14,
+      gravityZone: seg.gravityZone,
+      platform: seg.platform,
+      onBoost,
+      label: seg.label,
+    };
+  }
+
+  update(dt, speed) {
+    this.boostCooldown = Math.max(0, this.boostCooldown - dt);
+    const prevPos = this.position;
+    this.position += speed * dt * 1.35;
+
+    if (this.position >= this.trackLength) {
+      this.position -= this.trackLength;
+      if (prevPos > this.trackLength * 0.5) {
+        this.currentLap = Math.min(this.totalLaps, this.currentLap + 1);
+      }
+    } else if (this.position < 0) {
+      this.position += this.trackLength;
+    }
+  }
+
+  render(ctx, time, inverted = false, kartOffsetX = 0) {
     const w = this.width;
     const h = this.height;
     const hy = this.horizonY;
@@ -84,130 +214,265 @@ export class TrackEnvironment {
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, hy - 220, w, 240);
 
-    // 4. Distant futuristic skyline silhouette
+    // 4. Parallax skyline
+    const currentSeg = this.getSegmentAt(this.position);
+    const skyShift = -currentSeg.curve * 28;
+    ctx.save();
     for (const b of this.skyline) {
+      const bx = (b.x + skyShift + w) % w;
       ctx.fillStyle = "#060c1b";
-      ctx.fillRect(b.x, hy - b.h, b.w, b.h);
+      ctx.fillRect(bx, hy - b.h, b.w, b.h);
       if (b.accent) {
         ctx.fillStyle = inverted ? "rgba(244, 63, 94, 0.35)" : "rgba(56, 189, 248, 0.35)";
-        ctx.fillRect(b.x, hy - b.h, b.w, 2);
+        ctx.fillRect(bx, hy - b.h, b.w, 2);
       }
     }
+    ctx.restore();
 
-    // 5. Lower cyber-void floor
+    // 5. Lower cyber-void background
     const floor = ctx.createLinearGradient(0, hy, 0, h);
     floor.addColorStop(0, "#050b18");
     floor.addColorStop(1, "#02050b");
     ctx.fillStyle = floor;
     ctx.fillRect(0, hy, w, h - hy);
 
-    // 6. Side perspective grid
-    ctx.strokeStyle = inverted ? "rgba(244, 63, 94, 0.18)" : theme.gridLine;
-    ctx.lineWidth = 1;
-    const gridCount = 12;
-    for (let i = -gridCount; i <= gridCount; i += 1) {
-      ctx.beginPath();
-      ctx.moveTo(w / 2 + i * 28, hy);
-      ctx.lineTo(w / 2 + i * 190, h);
-      ctx.stroke();
+    // 6. Render curved pseudo-3D track segments from horizon to camera
+    const visibleSegs = 28;
+    const baseIdx = Math.floor(this.position / this.segmentLength);
+    const segFrac = (this.position % this.segmentLength) / this.segmentLength;
+
+    let xAccum = 0;
+    let dx = 0;
+    const projected = [];
+
+    for (let i = 0; i < visibleSegs; i += 1) {
+      const idx = (baseIdx + i) % this.segments.length;
+      const seg = this.segments[idx];
+      const t = (i - segFrac) / (visibleSegs - 1);
+      const tClamped = Math.max(0, Math.min(1, 1 - t));
+      const p = Math.pow(tClamped, 2.15);
+
+      const y = hy + (h - hy) * (1 - p);
+      // Wait: near segments should be at bottom (y=h) and far at top (y=hy)
+      const nearT = Math.max(0, 1 - (i + 1 - segFrac) / visibleSegs);
+      const depth = Math.pow(nearT, 2.1);
+      const sy = hy + (h - hy) * depth;
+      const halfW = (46 + (w * 0.44 - 46) * depth) * seg.widthScale;
+
+      dx += seg.curve * 0.095;
+      xAccum += dx * (1 - depth);
+
+      projected.push({
+        seg,
+        y: sy,
+        x: w / 2 + xAccum * 120,
+        halfW,
+        depth,
+        idx,
+      });
     }
 
-    // Horizontal scrolling grid lines
-    const hLines = 14;
-    for (let i = 0; i < hLines; i += 1) {
-      const t = (i + this.scrollZ) / hLines;
-      const y = hy + Math.pow(t, 2.2) * (h - hy);
+    // Draw back-to-front (from far to near)
+    for (let i = projected.length - 1; i > 0; i -= 1) {
+      const far = projected[i];
+      const near = projected[i - 1];
+      if (near.y <= far.y) continue;
+
+      const isAlt = near.idx % 2 === 0;
+      const seg = near.seg;
+
+      // Zone color coding for clear gravity readability
+      const zoneColor =
+        seg.gravityZone === "inverted"
+          ? theme.roadEdgeMagenta
+          : seg.gravityZone === "normal"
+            ? theme.roadEdgeCyan
+            : primary;
+
+      // Road deck surface
+      const roadColor =
+        seg.gravityZone === "inverted"
+          ? isAlt
+            ? "#231024"
+            : "#1b0c1c"
+          : seg.platform
+            ? isAlt
+              ? "#0f2038"
+              : "#0b182c"
+            : isAlt
+              ? "#0d1729"
+              : "#0a1220";
+
+      ctx.fillStyle = roadColor;
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-
-    // 7. Anti-gravity track deck
-    const topHalfW = 46;
-    const botHalfW = w * 0.44;
-    ctx.fillStyle = theme.roadBase;
-    ctx.beginPath();
-    ctx.moveTo(w / 2 - topHalfW, hy);
-    ctx.lineTo(w / 2 + topHalfW, hy);
-    ctx.lineTo(w / 2 + botHalfW, h);
-    ctx.lineTo(w / 2 - botHalfW, h);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle track surface sheen
-    const sheen = ctx.createLinearGradient(0, hy, 0, h);
-    sheen.addColorStop(0, inverted ? "rgba(244, 63, 94, 0.12)" : "rgba(56, 189, 248, 0.12)");
-    sheen.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = sheen;
-    ctx.fill();
-
-    // 8. Glowing side energy barriers
-    ctx.save();
-    ctx.strokeStyle = primary;
-    ctx.lineWidth = 4;
-    ctx.shadowColor = primary;
-    ctx.shadowBlur = 16;
-
-    ctx.beginPath();
-    ctx.moveTo(w / 2 - topHalfW, hy);
-    ctx.lineTo(w / 2 - botHalfW, h);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(w / 2 + topHalfW, hy);
-    ctx.lineTo(w / 2 + botHalfW, h);
-    ctx.stroke();
-    ctx.restore();
-
-    // 9. Scrolling center lane dividers & boost chevrons
-    const segments = 10;
-    for (let i = 0; i < segments; i += 1) {
-      const t0 = (i + this.scrollZ) / segments;
-      const t1 = Math.min(1, t0 + 0.045);
-      const y0 = hy + Math.pow(t0, 2.2) * (h - hy);
-      const y1 = hy + Math.pow(t1, 2.2) * (h - hy);
-
-      const widthAt = (t) => 2 + Math.pow(t, 2.0) * 10;
-      const alpha = Math.min(1, t0 * 1.4);
-
-      ctx.fillStyle = inverted
-        ? `rgba(244, 63, 94, ${(alpha * 0.65).toFixed(2)})`
-        : `rgba(56, 189, 248, ${(alpha * 0.65).toFixed(2)})`;
-
-      const w0 = widthAt(t0) / 2;
-      const w1 = widthAt(t1) / 2;
-      ctx.beginPath();
-      ctx.moveTo(w / 2 - w0, y0);
-      ctx.lineTo(w / 2 + w0, y0);
-      ctx.lineTo(w / 2 + w1, y1);
-      ctx.lineTo(w / 2 - w1, y1);
+      ctx.moveTo(far.x - far.halfW, far.y);
+      ctx.lineTo(far.x + far.halfW, far.y);
+      ctx.lineTo(near.x + near.halfW, near.y);
+      ctx.lineTo(near.x - near.halfW, near.y);
       ctx.closePath();
       ctx.fill();
 
-      // Periodic chevron boost markers
-      if (i % 3 === 0) {
-        const halfRoad0 = topHalfW + (botHalfW - topHalfW) * Math.pow(t0, 2.2);
-        const chevW = halfRoad0 * 0.24;
-        const chevH = 6 + t0 * 18;
-        ctx.strokeStyle = inverted
-          ? `rgba(251, 191, 36, ${(alpha * 0.7).toFixed(2)})`
-          : `rgba(34, 211, 238, ${(alpha * 0.7).toFixed(2)})`;
-        ctx.lineWidth = 2 + t0 * 2.5;
+      // Safe driving lane edge curbs (alternating neon & slate)
+      const curbWFar = far.halfW * 0.07;
+      const curbWNear = near.halfW * 0.07;
+      ctx.fillStyle = isAlt ? zoneColor : "rgba(15, 23, 42, 0.9)";
+
+      // Left curb
+      ctx.beginPath();
+      ctx.moveTo(far.x - far.halfW - curbWFar, far.y);
+      ctx.lineTo(far.x - far.halfW, far.y);
+      ctx.lineTo(near.x - near.halfW, near.y);
+      ctx.lineTo(near.x - near.halfW - curbWNear, near.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right curb
+      ctx.beginPath();
+      ctx.moveTo(far.x + far.halfW, far.y);
+      ctx.lineTo(far.x + far.halfW + curbWFar, far.y);
+      ctx.lineTo(near.x + near.halfW + curbWNear, near.y);
+      ctx.lineTo(near.x + near.halfW, near.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Split alternate route center divider island
+      if (seg.split) {
+        const divFar = far.halfW * 0.14;
+        const divNear = near.halfW * 0.14;
+        ctx.fillStyle = isAlt ? "#f59e0b" : "#1e293b";
         ctx.beginPath();
-        ctx.moveTo(w / 2 - chevW, y0 + chevH);
-        ctx.lineTo(w / 2, y0);
-        ctx.lineTo(w / 2 + chevW, y0 + chevH);
+        ctx.moveTo(far.x - divFar, far.y);
+        ctx.lineTo(far.x + divFar, far.y);
+        ctx.lineTo(near.x + divNear, near.y);
+        ctx.lineTo(near.x - divNear, near.y);
+        ctx.closePath();
+        ctx.fill();
+      } else if (isAlt) {
+        // Center lane dashed stripe
+        const lwFar = Math.max(1.5, far.halfW * 0.018);
+        const lwNear = Math.max(2, near.halfW * 0.018);
+        ctx.fillStyle = "rgba(226, 232, 240, 0.35)";
+        ctx.beginPath();
+        ctx.moveTo(far.x - lwFar, far.y);
+        ctx.lineTo(far.x + lwFar, far.y);
+        ctx.lineTo(near.x + lwNear, near.y);
+        ctx.lineTo(near.x - lwNear, near.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Boost pad chevrons
+      if (seg.boost) {
+        const bx = seg.split ? near.x + near.halfW * 0.5 : near.x;
+        const bw = near.halfW * 0.18;
+        const bh = Math.max(3, (near.y - far.y) * 0.7);
+        ctx.strokeStyle = theme.boostPad;
+        ctx.lineWidth = Math.max(1.5, 4 * near.depth);
+        ctx.beginPath();
+        ctx.moveTo(bx - bw, near.y);
+        ctx.lineTo(bx, near.y - bh);
+        ctx.lineTo(bx + bw, near.y);
         ctx.stroke();
+      }
+
+      // Overhead gravity-switch / route gate arches
+      if (seg.gate) {
+        const archH = near.halfW * 0.58;
+        ctx.save();
+        ctx.strokeStyle = zoneColor;
+        ctx.lineWidth = Math.max(2, 6 * near.depth);
+        ctx.shadowColor = zoneColor;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(near.x - near.halfW, near.y);
+        ctx.lineTo(near.x - near.halfW, near.y - archH);
+        ctx.lineTo(near.x + near.halfW, near.y - archH);
+        ctx.lineTo(near.x + near.halfW, near.y);
+        ctx.stroke();
+        ctx.restore();
+
+        if (seg.label && near.depth > 0.15) {
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `700 ${Math.max(9, Math.round(18 * near.depth))}px ui-monospace, monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText(seg.label, near.x, near.y - archH - 8 * near.depth);
+        }
       }
     }
 
-    // 10. Crisp horizon line
+    // 7. Crisp horizon line
     ctx.strokeStyle = primary;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, hy);
     ctx.lineTo(w, hy);
     ctx.stroke();
+
+    // 8. Top-down mini-map showing circuit corners, split routes & player
+    this._renderMiniMap(ctx, kartOffsetX, primary);
+  }
+
+  _renderMiniMap(ctx, kartOffsetX, primary) {
+    const mapX = 24;
+    const mapY = 104;
+    const mapW = 136;
+    const mapH = 104;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 15, 30, 0.72)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(mapX, mapY, mapW, mapH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Stylized closed loop path matching the circuit sections
+    const cx = mapX + mapW / 2;
+    const cy = mapY + mapH / 2 + 4;
+    const pts = [
+      [cx - 38, cy + 28],
+      [cx + 34, cy + 28],
+      [cx + 46, cy + 8],
+      [cx + 28, cy - 18],
+      [cx - 4, cy - 28],
+      [cx - 36, cy - 16],
+      [cx - 48, cy + 6],
+    ];
+
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+    ctx.lineWidth = 5;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+    ctx.stroke();
+
+    // Alternate split-route indicator branch
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.75)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + 42, cy + 12);
+    ctx.quadraticCurveTo(cx + 56, cy - 10, cx + 22, cy - 24);
+    ctx.stroke();
+
+    // Player dot moving smoothly along the loop
+    const prog = this.getProgress();
+    const total = pts.length;
+    const scaled = prog * total;
+    const i0 = Math.floor(scaled) % total;
+    const i1 = (i0 + 1) % total;
+    const f = scaled - Math.floor(scaled);
+    const px = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * f + kartOffsetX * 3;
+    const py = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * f;
+
+    ctx.fillStyle = primary;
+    ctx.shadowColor = primary;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 }

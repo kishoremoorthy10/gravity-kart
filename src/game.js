@@ -60,6 +60,7 @@ export class GravityKartGame {
 
   startRace() {
     this.kart.reset();
+    this.track.reset();
     this.mode = "playing";
     this.hud.setMode(this.mode);
   }
@@ -108,12 +109,14 @@ export class GravityKartGame {
 
     const steering = this.mode === "playing" ? this.input.getSteering() : 0;
     const throttle = this.mode === "playing" ? this.input.getThrottle() : 0;
+    const trackState = this.track.getTrackState(this.kart.offsetX);
 
     const collided = this.kart.update(
       dt,
       steering,
       throttle,
-      this.mode === "playing"
+      this.mode === "playing",
+      trackState
     );
     if (collided) {
       this.shakeTimer = 0.22;
@@ -143,7 +146,12 @@ export class GravityKartGame {
       ctx.translate(sx, sy);
     }
 
-    this.track.render(ctx, this.elapsedTime, this.kart.gravityInverted);
+    this.track.render(
+      ctx,
+      this.elapsedTime,
+      this.kart.gravityInverted,
+      this.kart.offsetX
+    );
     this.kart.render(ctx, this.elapsedTime);
     ctx.restore();
   }

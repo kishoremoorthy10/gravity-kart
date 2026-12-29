@@ -76,10 +76,10 @@ export class KartEntity {
   }
 
   /**
-   * Updates kart physics and barrier collisions.
+   * Updates kart physics, curve push, boost pads, and barrier collisions.
    * Returns true on the frame a barrier collision occurs.
    */
-  update(dt, steering, throttle, isPlaying) {
+  update(dt, steering, throttle, isPlaying, trackState = null) {
     const env = CONFIG.ENVIRONMENT;
     const phys = CONFIG.KART;
     let collided = false;
@@ -99,7 +99,7 @@ export class KartEntity {
       return false;
     }
 
-    // 1. Longitudinal acceleration, braking, and drag
+    // 1. Longitudinal acceleration, braking, drag & boost pads
     if (throttle > 0) {
       this.speed += phys.acceleration * dt;
     } else if (throttle < 0) {
@@ -109,7 +109,6 @@ export class KartEntity {
         this.speed += throttle * (phys.acceleration * 0.5) * dt;
       }
     } else {
-      // Natural aerodynamic drag toward 0
       if (this.speed > 0) {
         this.speed = Math.max(0, this.speed - phys.drag * dt);
       } else if (this.speed < 0) {
@@ -117,23 +116,41 @@ export class KartEntity {
       }
     }
 
-    this.speed = Math.max(phys.reverseMax, Math.min(env.maxSpeed, this.speed));
+    let maxAllowedSpeed = env.maxSpeed;
+    if (trackState?.onBoost) {
+      this.speed += 420 * dt;
+      maxAllowedSpeed = env.boostSpeed;
+    }
 
-    // 2. Smooth speed-dependent steering & lateral momentum
+    // Gentle speed scrub if gravity polarity mismatches a dedicated zone
+    if (
+      trackState &&
+      ((trackState.gravityZone === "inverted" && !this.gravityInverted) ||
+        (trackState.gravityZone === "normal" && this.gravityInverted))
+    ) {
+      maxAllowedSpeed *= 0.78;
+    }
+
+    this.speed = Math.max(phys.reverseMax, Math.min(maxAllowedSpeed, this.speed));
+
+    // 2. Smooth speed-dependent steering, lateral momentum & curve pull
     const speedFactor = 0.45 + 0.55 * Math.min(1, Math.abs(this.speed) / 260);
     const steerDirection = this.speed < -10 ? -steering : steering;
+    const curvePush = trackState
+      ? -trackState.curve * (this.speed / env.maxSpeed) * 1.15
+      : 0;
 
-    this.velX += steerDirection * phys.steerAccel * speedFactor * dt;
-    // Apply lateral damping for responsive grip without abrupt stops
+    this.velX += (steerDirection * phys.steerAccel * speedFactor + curvePush) * dt;
     const damping = Math.exp(-phys.lateralDamping * dt);
     this.velX *= damping;
     this.velX = Math.max(-phys.maxLateralSpeed, Math.min(phys.maxLateralSpeed, this.velX));
 
     this.offsetX += this.velX * dt;
 
-    // 3. Basic neon barrier collision detection & bounce
-    if (this.offsetX > phys.trackBound) {
-      this.offsetX = phys.trackBound;
+    // 3. Outer road boundary collision detection & bounce
+    const outerBound = trackState ? trackState.outerBound : phys.trackBound;
+    if (this.offsetX > outerBound) {
+      this.offsetX = outerBound;
       if (this.velX > 0.15) {
         collided = true;
         this.collisionTimer = 1;
@@ -142,8 +159,8 @@ export class KartEntity {
       }
       this.velX = -Math.abs(this.velX) * phys.bounceDamping;
       this.speed *= phys.collisionSpeedLoss;
-    } else if (this.offsetX < -phys.trackBound) {
-      this.offsetX = -phys.trackBound;
+    } else if (this.offsetX < -outerBound) {
+      this.offsetX = -outerBound;
       if (this.velX < -0.15) {
         collided = true;
         this.collisionTimer = 1;
@@ -154,7 +171,22 @@ export class KartEntity {
       this.speed *= phys.collisionSpeedLoss;
     }
 
-    // 4. Visual roll & pitch response
+    // 4. Split-route center divider island collision
+    if (trackState?.split) {
+      const div = trackState.dividerHalfWidth;
+      if (Math.abs(this.offsetX) < div) {
+        const pushSide = this.offsetX >= 0 ? 1 : -1;
+        this.offsetX = pushSide * div;
+        this.velX = pushSide * Math.max(0.45, Math.abs(this.velX) * phys.bounceDamping);
+        this.speed *= phys.collisionSpeedLoss;
+        collided = true;
+        this.collisionTimer = 1;
+        this.collisionSide = -pushSide;
+        this._spawnSparks(-pushSide, 6);
+      }
+    }
+
+    // 5. Visual roll & pitch response
     const targetTilt = this.velX * 0.12 + steering * 0.06;
     this.tilt += (targetTilt - this.tilt) * Math.min(1, dt * 12);
 
