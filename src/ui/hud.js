@@ -39,8 +39,23 @@ export class HudController {
     }
 
     if (mode === "win") {
-      if (this.winStats && stats) {
-        this.winStats.textContent = `Time: ${stats.time.toFixed(1)}s • Score: ${stats.score} • Level ${stats.unlockedLevel} Unlocked!`;
+      const nextBtn = document.getElementById("btn-next-level");
+      const eyebrow = this.overlayWin?.querySelector(".eyebrow");
+      const title = this.overlayWin?.querySelector(".pause-title");
+      if (stats?.level >= 2) {
+        if (eyebrow) eyebrow.textContent = "CHAMPIONSHIP COMPLETE";
+        if (title) title.textContent = "GRAND CHAMPION!";
+        if (nextBtn) nextBtn.classList.add("hidden");
+        if (this.winStats) {
+          this.winStats.textContent = `Time: ${stats.time.toFixed(1)}s • Score: ${stats.score} • Energy Left: ${Math.round(stats.energy ?? 0)}%`;
+        }
+      } else {
+        if (eyebrow) eyebrow.textContent = "LEVEL 1 COMPLETE";
+        if (title) title.textContent = "VICTORY!";
+        if (nextBtn) nextBtn.classList.remove("hidden");
+        if (this.winStats && stats) {
+          this.winStats.textContent = `Time: ${stats.time.toFixed(1)}s • Score: ${stats.score} • Level ${stats.unlockedLevel} Unlocked!`;
+        }
       }
       this.overlayWin?.classList.remove("hidden");
       this.hud.classList.remove("hidden");

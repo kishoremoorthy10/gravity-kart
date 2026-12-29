@@ -213,9 +213,11 @@ export class GravityKartGame {
         this.mode = "win";
         this.tutorial.hide();
         this.hud.setMode("win", {
+          level: this.currentLevel,
           time: this.raceTime,
           score: this.track.score,
           unlockedLevel: this.unlockedLevel,
+          energy: this.kart.gravityEnergy,
         });
       } else if (this.raceTime >= this.timeLimit) {
         this.mode = "lose";
