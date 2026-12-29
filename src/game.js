@@ -4,6 +4,7 @@ import { InputManager } from "./engine/input.js";
 import { GameLoop } from "./engine/loop.js";
 import { HudController } from "./ui/hud.js";
 import { TutorialController } from "./ui/tutorial.js";
+import { HazardManager } from "./world/hazards.js";
 import { KartEntity } from "./world/kart.js";
 import { TrackEnvironment } from "./world/track.js";
 
@@ -27,6 +28,7 @@ export class GravityKartGame {
       CONFIG.VIRTUAL_WIDTH,
       CONFIG.VIRTUAL_HEIGHT
     );
+    this.hazards = new HazardManager(this.track.trackLength);
     this.kart = new KartEntity(
       CONFIG.VIRTUAL_WIDTH / 2,
       CONFIG.VIRTUAL_HEIGHT * 0.78
@@ -35,6 +37,7 @@ export class GravityKartGame {
     this.mode = "title"; // "title" | "playing" | "paused"
     this.elapsedTime = 0;
     this.shakeTimer = 0;
+    this.activeWarning = null;
 
     this.loop = new GameLoop({
       update: (dt) => this.update(dt),
@@ -63,6 +66,8 @@ export class GravityKartGame {
   startRace() {
     this.kart.reset();
     this.track.reset();
+    this.hazards.reset();
+    this.activeWarning = null;
     this.tutorial.reset();
     this.mode = "playing";
     this.hud.setMode(this.mode);
@@ -144,6 +149,20 @@ export class GravityKartGame {
     );
 
     if (this.mode === "playing") {
+      const hazardResult = this.hazards.update(
+        dt,
+        this.elapsedTime,
+        this.track.position,
+        this.kart
+      );
+      this.activeWarning = hazardResult.warning;
+      if (hazardResult.hit) {
+        this.kart.speed *= 0.62;
+        this.kart.collisionTimer = 1;
+        this.shakeTimer = 0.3;
+        this.track.recordCollision();
+      }
+
       this.tutorial.update(dt, {
         speed: this.kart.speed,
         offsetX: this.kart.offsetX,
@@ -181,6 +200,14 @@ export class GravityKartGame {
       this.elapsedTime,
       this.kart.gravityInverted,
       this.kart.offsetX
+    );
+    this.hazards.render(
+      ctx,
+      this.elapsedTime,
+      this.track.position,
+      this.mode === "playing" ? this.activeWarning : null,
+      CONFIG.VIRTUAL_WIDTH,
+      CONFIG.VIRTUAL_HEIGHT
     );
     this.kart.render(ctx, this.elapsedTime);
     ctx.restore();
