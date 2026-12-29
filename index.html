@@ -82,6 +82,40 @@
           </div>
         </div>
       </div>
+
+      <!-- Win / Level Complete Overlay -->
+      <div id="overlay-win" class="overlay hidden">
+        <div class="overlay-card overlay-card-sm">
+          <p class="eyebrow">LEVEL 1 COMPLETE</p>
+          <h2 class="pause-title">VICTORY!</h2>
+          <p id="win-stats" class="subtitle">Time: 00.0s &bull; Score: 0</p>
+          <div class="actions">
+            <button id="btn-next-level" class="btn btn-primary" type="button">
+              Play Level 2
+            </button>
+            <button id="btn-win-retry" class="btn btn-secondary" type="button">
+              Replay
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lose / Time Up Overlay -->
+      <div id="overlay-lose" class="overlay hidden">
+        <div class="overlay-card overlay-card-sm">
+          <p class="eyebrow">TIME EXPIRED</p>
+          <h2 class="pause-title">TRY AGAIN</h2>
+          <p id="lose-stats" class="subtitle">Score: 0</p>
+          <div class="actions">
+            <button id="btn-lose-retry" class="btn btn-primary" type="button">
+              Restart Level
+            </button>
+            <button id="btn-lose-menu" class="btn btn-secondary" type="button">
+              Menu
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

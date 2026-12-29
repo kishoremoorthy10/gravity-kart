@@ -34,8 +34,12 @@ export class GravityKartGame {
       CONFIG.VIRTUAL_HEIGHT * 0.78
     );
 
-    this.mode = "title"; // "title" | "playing" | "paused"
+    this.mode = "title"; // "title" | "playing" | "paused" | "win" | "lose"
     this.elapsedTime = 0;
+    this.raceTime = 0;
+    this.timeLimit = 120; // Seconds to finish all laps
+    this.currentLevel = 1;
+    this.unlockedLevel = Number(localStorage.getItem("gravityKartUnlockedLevel") || "1");
     this.shakeTimer = 0;
     this.activeWarning = null;
 
@@ -52,10 +56,18 @@ export class GravityKartGame {
     const startBtn = document.getElementById("btn-start");
     const resumeBtn = document.getElementById("btn-resume");
     const restartBtn = document.getElementById("btn-restart");
+    const nextLevelBtn = document.getElementById("btn-next-level");
+    const winRetryBtn = document.getElementById("btn-win-retry");
+    const loseRetryBtn = document.getElementById("btn-lose-retry");
+    const loseMenuBtn = document.getElementById("btn-lose-menu");
 
-    startBtn?.addEventListener("click", () => this.startRace());
+    startBtn?.addEventListener("click", () => this.startRace(1));
     resumeBtn?.addEventListener("click", () => this.resumeRace());
     restartBtn?.addEventListener("click", () => this.returnToTitle());
+    nextLevelBtn?.addEventListener("click", () => this.startRace(2));
+    winRetryBtn?.addEventListener("click", () => this.startRace(this.currentLevel));
+    loseRetryBtn?.addEventListener("click", () => this.startRace(this.currentLevel));
+    loseMenuBtn?.addEventListener("click", () => this.returnToTitle());
   }
 
   init() {
@@ -63,7 +75,10 @@ export class GravityKartGame {
     this.loop.start();
   }
 
-  startRace() {
+  startRace(level = 1) {
+    this.currentLevel = level;
+    this.raceTime = 0;
+    this.timeLimit = level === 1 ? 120 : 100;
     this.kart.reset();
     this.track.reset();
     this.hazards.reset();
@@ -71,7 +86,11 @@ export class GravityKartGame {
     this.tutorial.reset();
     this.mode = "playing";
     this.hud.setMode(this.mode);
-    this.tutorial.show();
+    if (level === 1) {
+      this.tutorial.show();
+    } else {
+      this.tutorial.hide();
+    }
   }
 
   pauseRace() {
@@ -108,12 +127,15 @@ export class GravityKartGame {
       }
     }
 
-    if (this.mode === "paused") {
+    if (this.mode === "paused" || this.mode === "win" || this.mode === "lose") {
       this.input.endFrame();
       return;
     }
 
     this.elapsedTime += dt;
+    if (this.mode === "playing") {
+      this.raceTime += dt;
+    }
 
     if (this.mode === "playing") {
       if (this.input.consumePress("Space") || this.input.consumePress("KeyE")) {
@@ -168,6 +190,25 @@ export class GravityKartGame {
         offsetX: this.kart.offsetX,
         surfaceIndex: this.kart.surfaceIndex,
       });
+
+      // Check win / lose conditions
+      if (this.track.finished) {
+        this.unlockedLevel = Math.max(this.unlockedLevel, this.currentLevel + 1);
+        localStorage.setItem("gravityKartUnlockedLevel", String(this.unlockedLevel));
+        this.mode = "win";
+        this.tutorial.hide();
+        this.hud.setMode("win", {
+          time: this.raceTime,
+          score: this.track.score,
+          unlockedLevel: this.unlockedLevel,
+        });
+      } else if (this.raceTime >= this.timeLimit) {
+        this.mode = "lose";
+        this.tutorial.hide();
+        this.hud.setMode("lose", {
+          score: this.track.score,
+        });
+      }
     }
 
     this.hud.update({

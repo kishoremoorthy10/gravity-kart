@@ -12,26 +12,49 @@ export class HudController {
     this.gravity = document.getElementById("hud-gravity");
     this.overlayTitle = document.getElementById("overlay-title");
     this.overlayPause = document.getElementById("overlay-pause");
+    this.overlayWin = document.getElementById("overlay-win");
+    this.overlayLose = document.getElementById("overlay-lose");
+    this.winStats = document.getElementById("win-stats");
+    this.loseStats = document.getElementById("lose-stats");
   }
 
-  setMode(mode) {
+  setMode(mode, stats = null) {
+    this.overlayTitle?.classList.add("hidden");
+    this.overlayPause?.classList.add("hidden");
+    this.overlayWin?.classList.add("hidden");
+    this.overlayLose?.classList.add("hidden");
+
     if (mode === "title") {
-      this.overlayTitle.classList.remove("hidden");
-      this.overlayPause.classList.add("hidden");
+      this.overlayTitle?.classList.remove("hidden");
       this.hud.classList.add("hidden");
       return;
     }
 
     if (mode === "paused") {
-      this.overlayTitle.classList.add("hidden");
-      this.overlayPause.classList.remove("hidden");
+      this.overlayPause?.classList.remove("hidden");
+      this.hud.classList.remove("hidden");
+      return;
+    }
+
+    if (mode === "win") {
+      if (this.winStats && stats) {
+        this.winStats.textContent = `Time: ${stats.time.toFixed(1)}s • Score: ${stats.score} • Level ${stats.unlockedLevel} Unlocked!`;
+      }
+      this.overlayWin?.classList.remove("hidden");
+      this.hud.classList.remove("hidden");
+      return;
+    }
+
+    if (mode === "lose") {
+      if (this.loseStats && stats) {
+        this.loseStats.textContent = `Final Score: ${stats.score} • Out of Time`;
+      }
+      this.overlayLose?.classList.remove("hidden");
       this.hud.classList.remove("hidden");
       return;
     }
 
     // playing
-    this.overlayTitle.classList.add("hidden");
-    this.overlayPause.classList.add("hidden");
     this.hud.classList.remove("hidden");
   }
 

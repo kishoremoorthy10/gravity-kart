@@ -25,6 +25,7 @@ export class TrackEnvironment {
     this.position = 0; // Distance along track (world units)
     this.currentLap = 1;
     this.totalLaps = 3;
+    this.finished = false;
     this.boostCooldown = 0;
 
     // Clean corner & score tracking
@@ -159,6 +160,7 @@ export class TrackEnvironment {
   reset() {
     this.position = 0;
     this.currentLap = 1;
+    this.finished = false;
     this.boostCooldown = 0;
     this.score = 0;
     this.cleanStreak = 0;
@@ -238,8 +240,12 @@ export class TrackEnvironment {
 
     if (this.position >= this.trackLength) {
       this.position -= this.trackLength;
-      if (prevPos > this.trackLength * 0.5) {
-        this.currentLap = Math.min(this.totalLaps, this.currentLap + 1);
+      if (prevPos > this.trackLength * 0.5 && isPlaying) {
+        if (this.currentLap >= this.totalLaps) {
+          this.finished = true;
+        } else {
+          this.currentLap += 1;
+        }
       }
     } else if (this.position < 0) {
       this.position += this.trackLength;
