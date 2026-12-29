@@ -6,6 +6,7 @@ import { HudController } from "./ui/hud.js";
 import { TutorialController } from "./ui/tutorial.js";
 import { HazardManager } from "./world/hazards.js";
 import { KartEntity } from "./world/kart.js";
+import { EnvironmentSwitchManager } from "./world/switches.js";
 import { TrackEnvironment } from "./world/track.js";
 
 /**
@@ -29,6 +30,7 @@ export class GravityKartGame {
       CONFIG.VIRTUAL_HEIGHT
     );
     this.hazards = new HazardManager(this.track.trackLength);
+    this.switches = new EnvironmentSwitchManager(this.track.trackLength);
     this.kart = new KartEntity(
       CONFIG.VIRTUAL_WIDTH / 2,
       CONFIG.VIRTUAL_HEIGHT * 0.78
@@ -82,6 +84,7 @@ export class GravityKartGame {
     this.kart.reset();
     this.track.setLevel(level);
     this.hazards.setLevel(level, this.track.trackLength);
+    this.switches.reset(this.track.trackLength);
     this.activeWarning = null;
     this.tutorial.reset();
     this.mode = "playing";
@@ -185,6 +188,17 @@ export class GravityKartGame {
         this.track.recordCollision();
       }
 
+      if (this.currentLevel === 2) {
+        const switchBonus = this.switches.update(
+          dt,
+          this.track.position,
+          this.kart.surfaceIndex
+        );
+        if (switchBonus > 0) {
+          this.track.score += switchBonus;
+        }
+      }
+
       this.tutorial.update(dt, {
         speed: this.kart.speed,
         offsetX: this.kart.offsetX,
@@ -250,6 +264,15 @@ export class GravityKartGame {
       CONFIG.VIRTUAL_WIDTH,
       CONFIG.VIRTUAL_HEIGHT
     );
+    if (this.currentLevel === 2) {
+      this.switches.render(
+        ctx,
+        this.elapsedTime,
+        this.track.position,
+        CONFIG.VIRTUAL_WIDTH,
+        CONFIG.VIRTUAL_HEIGHT
+      );
+    }
     this.kart.render(ctx, this.elapsedTime);
     ctx.restore();
   }
