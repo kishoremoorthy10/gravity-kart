@@ -49,5 +49,7 @@ export const CONFIG = {
     trackBound: 0.74, // Normalized edge before neon barrier collision
     bounceDamping: 0.55,
     collisionSpeedLoss: 0.82,
+    gravityTransitionSpeed: 4.8, // Smooth floor <-> ceiling flip speed
+    gravityCooldown: 0.25, // Seconds between gravity switches
   },
 };

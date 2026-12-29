@@ -408,6 +408,34 @@ export class TrackEnvironment {
     ctx.lineTo(w, hy);
     ctx.stroke();
 
+    // 7b. Connected upper magnetic ceiling surface (for inverted gravity driving)
+    if (inverted || currentSeg.gravityZone === "inverted") {
+      const ceilAlpha = inverted ? 0.85 : 0.35;
+      ctx.save();
+      ctx.globalAlpha = ceilAlpha;
+      const ceilGrad = ctx.createLinearGradient(0, 0, 0, hy * 0.72);
+      ceilGrad.addColorStop(0, "rgba(35, 16, 36, 0.92)");
+      ceilGrad.addColorStop(1, "rgba(244, 63, 94, 0.06)");
+      ctx.fillStyle = ceilGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(w, 0);
+      ctx.lineTo(w / 2 + 120, hy * 0.72);
+      ctx.lineTo(w / 2 - 120, hy * 0.72);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = theme.roadEdgeMagenta;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.lineTo(w / 2 - 120, hy * 0.72);
+      ctx.moveTo(w, 2);
+      ctx.lineTo(w / 2 + 120, hy * 0.72);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 8. Top-down mini-map showing circuit corners, split routes & player
     this._renderMiniMap(ctx, kartOffsetX, primary);
   }

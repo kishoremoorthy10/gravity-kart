@@ -18,9 +18,12 @@ export class KartEntity {
     this.pitch = 0; // Visual forward/back pitch offset (px)
     this.throttleInput = 0;
 
-    // Gravity state
+    // Gravity state (0 = normal floor surface, 1 = inverted ceiling surface)
     this.gravityInverted = false;
+    this.gravityMix = 0; // Smoothly interpolated transition value
+    this.gravityCooldown = 0;
     this.gravityFlash = 0;
+    this.ceilingY = 176; // Connected upper track surface anchor
 
     // Collision feedback
     this.collisionTimer = 0;
@@ -36,6 +39,8 @@ export class KartEntity {
     this.pitch = 0;
     this.throttleInput = 0;
     this.gravityInverted = false;
+    this.gravityMix = 0;
+    this.gravityCooldown = 0;
     this.gravityFlash = 0;
     this.collisionTimer = 0;
     this.collisionSide = 0;
@@ -43,8 +48,13 @@ export class KartEntity {
   }
 
   toggleGravity() {
+    if (this.gravityCooldown > 0) return false;
     this.gravityInverted = !this.gravityInverted;
+    this.gravityCooldown = CONFIG.KART.gravityCooldown;
     this.gravityFlash = 1;
+    // Brief forward magnetic impulse on surface switch
+    this.speed = Math.min(CONFIG.ENVIRONMENT.boostSpeed, this.speed + 28);
+    return true;
   }
 
   _spawnSparks(side, count = 8) {
@@ -85,9 +95,19 @@ export class KartEntity {
     let collided = false;
 
     this.throttleInput = isPlaying ? throttle : 0;
-    this.gravityFlash = Math.max(0, this.gravityFlash - dt * 3.5);
+    this.gravityCooldown = Math.max(0, this.gravityCooldown - dt);
+    this.gravityFlash = Math.max(0, this.gravityFlash - dt * 3.0);
     this.collisionTimer = Math.max(0, this.collisionTimer - dt * 3.2);
     this._updateSparks(dt);
+
+    // Smooth gravity transition between connected floor (0) and ceiling (1) surfaces
+    const targetMix = this.gravityInverted ? 1 : 0;
+    const step = phys.gravityTransitionSpeed * dt;
+    if (Math.abs(targetMix - this.gravityMix) <= step) {
+      this.gravityMix = targetMix;
+    } else {
+      this.gravityMix += Math.sign(targetMix - this.gravityMix) * step;
+    }
 
     if (!isPlaying) {
       // Smooth showcase drift on title screen
@@ -201,15 +221,24 @@ export class KartEntity {
       ? CONFIG.THEME.kartInverted
       : CONFIG.THEME.kartAccent;
     const secondary = this.gravityInverted ? "#fbbf24" : "#22d3ee";
-    const hoverY = Math.sin(time * 5.2) * 4.5 + this.pitch;
+    // Eased transition between connected floor and ceiling surfaces (never falls off)
+    const t = this.gravityMix;
+    const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const surfaceY = this.baseY + (this.ceilingY - this.baseY) * eased;
+
+    const hoverSign = this.gravityInverted ? -1 : 1;
+    const hoverY = Math.sin(time * 5.2) * 4.5 * hoverSign + this.pitch * hoverSign;
     const speedRatio = Math.max(0, this.speed / CONFIG.ENVIRONMENT.maxSpeed);
 
     const x = this.centerX + this.offsetX * 360;
-    const y = this.baseY + hoverY;
+    const y = surfaceY + hoverY;
+    const flipRotation = eased * Math.PI; // Smooth 180° roll onto ceiling surface
+    const midFlipPulse = 1 + Math.sin(eased * Math.PI) * 0.08;
 
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(this.tilt);
+    ctx.rotate(this.tilt + flipRotation);
+    ctx.scale(midFlipPulse, midFlipPulse);
 
     // 1. Ground shadow (stays on track surface)
     ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
