@@ -50,23 +50,31 @@
         <span id="tutorial-hint" class="tutorial-hint">Hold W / ↑ to accelerate and A / D to steer safely.</span>
       </div>
 
-      <!-- Title / Start Overlay -->
+      <!-- Title / Main Menu Overlay -->
       <div id="overlay-title" class="overlay">
         <div class="overlay-card">
-          <p class="eyebrow">PHASE 1 // CORE ENGINE READY</p>
+          <p class="eyebrow">ANTI-GRAVITY ARCADE RACER</p>
           <h1 class="game-title">GRAVITY<span>KART</span></h1>
           <p class="subtitle">
-            Anti-gravity racing engine initialized with scalable 60fps Canvas rendering.
+            Master floor, wall, and ceiling racing across two futuristic circuits.
           </p>
           <div class="actions">
             <button id="btn-start" class="btn btn-primary" type="button">
-              Launch Track
+              Play Level 1
+            </button>
+            <button id="btn-start-l2" class="btn btn-secondary" type="button">
+              Level 2
+            </button>
+            <button id="btn-instructions" class="btn btn-secondary" type="button">
+              Instructions
             </button>
           </div>
-          <div class="controls-hint">
-            <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Steer &amp; Throttle</span>
-            <span><kbd>Space</kbd> Flip Gravity</span>
-            <span><kbd>P</kbd> Pause</span>
+          <div id="instructions-panel" class="controls-hint hidden">
+            <span><kbd>W</kbd>/<kbd>↑</kbd> Accelerate</span>
+            <span><kbd>S</kbd>/<kbd>↓</kbd> Brake / Reverse</span>
+            <span><kbd>A</kbd>/<kbd>D</kbd> Steer</span>
+            <span><kbd>Space</kbd>/<kbd>E</kbd>/<kbd>Q</kbd> Switch Gravity</span>
+            <span><kbd>P</kbd>/<kbd>Esc</kbd> Pause</span>
           </div>
         </div>
       </div>

@@ -58,6 +58,9 @@ export class GravityKartGame {
 
   _bindUI() {
     const startBtn = document.getElementById("btn-start");
+    const startL2Btn = document.getElementById("btn-start-l2");
+    const instructionsBtn = document.getElementById("btn-instructions");
+    const instructionsPanel = document.getElementById("instructions-panel");
     const resumeBtn = document.getElementById("btn-resume");
     const restartBtn = document.getElementById("btn-restart");
     const nextLevelBtn = document.getElementById("btn-next-level");
@@ -66,12 +69,34 @@ export class GravityKartGame {
     const loseMenuBtn = document.getElementById("btn-lose-menu");
 
     startBtn?.addEventListener("click", () => this.startRace(1));
+    startL2Btn?.addEventListener("click", () => {
+      if (this.unlockedLevel >= 2) this.startRace(2);
+    });
+    instructionsBtn?.addEventListener("click", () => {
+      instructionsPanel?.classList.toggle("hidden");
+    });
     resumeBtn?.addEventListener("click", () => this.resumeRace());
     restartBtn?.addEventListener("click", () => this.returnToTitle());
     nextLevelBtn?.addEventListener("click", () => this.startRace(2));
     winRetryBtn?.addEventListener("click", () => this.startRace(this.currentLevel));
     loseRetryBtn?.addEventListener("click", () => this.startRace(this.currentLevel));
     loseMenuBtn?.addEventListener("click", () => this.returnToTitle());
+
+    this._syncLevelButtons();
+  }
+
+  _syncLevelButtons() {
+    const startL2Btn = document.getElementById("btn-start-l2");
+    if (!startL2Btn) return;
+    if (this.unlockedLevel >= 2) {
+      startL2Btn.textContent = "Play Level 2";
+      startL2Btn.disabled = false;
+      startL2Btn.style.opacity = "1";
+    } else {
+      startL2Btn.textContent = "Level 2 (Locked)";
+      startL2Btn.disabled = true;
+      startL2Btn.style.opacity = "0.5";
+    }
   }
 
   init() {
@@ -117,6 +142,7 @@ export class GravityKartGame {
   returnToTitle() {
     this.kart.reset();
     this.mode = "title";
+    this._syncLevelButtons();
     this.hud.setMode(this.mode);
     this.tutorial.hide();
   }
