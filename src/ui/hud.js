@@ -6,8 +6,9 @@ export class HudController {
   constructor() {
     this.hud = document.getElementById("hud");
     this.score = document.getElementById("hud-score");
+    this.levelLabel = document.getElementById("hud-level-label");
     this.lap = document.getElementById("hud-lap");
-    this.fps = document.getElementById("hud-fps");
+    this.timer = document.getElementById("hud-timer");
     this.speed = document.getElementById("hud-speed");
     this.gravity = document.getElementById("hud-gravity");
     this.energyBar = document.getElementById("hud-energy-bar");
@@ -75,14 +76,24 @@ export class HudController {
     this.hud.classList.remove("hidden");
   }
 
-  update({ fps, speed, gravityInverted, surfaceLabel, score, lap, totalLaps, energy }) {
+  update({ speed, gravityInverted, surfaceLabel, score, lap, totalLaps, energy, level, timeLeft }) {
     if (this.score) {
       this.score.textContent = String(score ?? 0);
+    }
+    if (this.levelLabel && level !== undefined) {
+      this.levelLabel.textContent = `LEVEL ${level}`;
     }
     if (this.lap && lap !== undefined) {
       this.lap.innerHTML = `${lap}<small>/${totalLaps ?? 3}</small>`;
     }
-    this.fps.textContent = String(fps);
+    if (this.timer && timeLeft !== undefined) {
+      const clamped = Math.max(0, timeLeft);
+      const mins = Math.floor(clamped / 60);
+      const secs = Math.floor(clamped % 60);
+      const tenths = Math.floor((clamped % 1) * 10);
+      this.timer.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+      this.timer.style.color = clamped < 15 ? "#f43f5e" : "";
+    }
     this.speed.textContent = String(Math.round(speed)).padStart(3, "0");
 
     if (energy !== undefined && this.energyBar && this.energyText) {

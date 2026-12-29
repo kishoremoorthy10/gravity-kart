@@ -229,7 +229,6 @@ export class GravityKartGame {
     }
 
     this.hud.update({
-      fps: this.loop.fps,
       speed: Math.abs(this.kart.speed),
       gravityInverted: this.kart.gravityInverted,
       surfaceLabel: this.kart.surfaceLabel,
@@ -237,6 +236,8 @@ export class GravityKartGame {
       lap: this.track.currentLap,
       totalLaps: this.track.totalLaps,
       energy: this.kart.gravityEnergy,
+      level: this.currentLevel,
+      timeLeft: this.timeLimit - this.raceTime,
     });
 
     this.input.endFrame();
