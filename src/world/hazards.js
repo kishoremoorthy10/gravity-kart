@@ -22,13 +22,14 @@ export class HazardManager {
     if (level === 2) {
       return [
         { type: "barrier", name: "LASER GATE", z: 1600, width: 0.44, phase: 0.0, speed: 1.9, surface: 0 },
-        { type: "spikes", name: "ENERGY SPIKES", z: 3200, width: 0.36, lane: -0.28, surface: 0 },
-        { type: "rotor", name: "ROTATING BEAM", z: 5000, width: 0.56, phase: 0.8, speed: 2.2, surface: null },
-        { type: "gap", name: "TRACK GAP", z: 6800, width: 0.5, lane: 0.0, surface: 0 },
-        { type: "barrier", name: "CEILING GATE", z: 8600, width: 0.44, phase: 1.5, speed: 2.0, surface: 2 },
-        { type: "spikes", name: "SPIKE STRIP", z: 10400, width: 0.38, lane: 0.25, surface: 0 },
-        { type: "rotor", name: "TWIN ROTOR", z: 12200, width: 0.58, phase: 2.4, speed: 2.4, surface: null },
-        { type: "barrier", name: "FINAL GATE", z: 14600, width: 0.42, phase: 0.4, speed: 2.1, surface: 0 },
+        { type: "disappear", name: "TIMED ROAD", z: 3200, width: 0.62, lane: 0.0, phase: 0.0, speed: 1.1, surface: 0 },
+        { type: "spikes", name: "ENERGY SPIKES", z: 4600, width: 0.36, lane: -0.28, surface: 0 },
+        { type: "rotor", name: "ROTATING BEAM", z: 6200, width: 0.56, phase: 0.8, speed: 2.2, surface: null },
+        { type: "gap", name: "TRACK GAP", z: 7600, width: 0.5, lane: 0.0, surface: 0 },
+        { type: "disappear", name: "PHASING BRIDGE", z: 9200, width: 0.58, lane: 0.0, phase: 1.5, speed: 1.25, surface: 2 },
+        { type: "barrier", name: "CEILING GATE", z: 10800, width: 0.44, phase: 1.5, speed: 2.0, surface: 2 },
+        { type: "rotor", name: "TWIN ROTOR", z: 12600, width: 0.58, phase: 2.4, speed: 2.4, surface: null },
+        { type: "barrier", name: "FINAL GATE", z: 14800, width: 0.42, phase: 0.4, speed: 2.1, surface: 0 },
       ];
     }
 
@@ -72,6 +73,12 @@ export class HazardManager {
       if (Math.abs(dist) < 95 && this.hitCooldown <= 0) {
         const sameSurface = h.surface === null || h.surface === kart.surfaceIndex;
         if (!sameSurface) continue;
+
+        // Disappearing / timed roads are only hazardous while phased out
+        if (h.type === "disappear") {
+          const isSolid = Math.sin(time * h.speed + h.phase) >= -0.2;
+          if (isSolid) continue;
+        }
 
         const laneX =
           h.type === "barrier"
@@ -139,6 +146,20 @@ export class HazardManager {
         ctx.lineWidth = Math.max(1.5, 3 * depth);
         ctx.fillRect(hx - hw / 2, y - hh * 0.5, hw, hh * 0.9);
         ctx.strokeRect(hx - hw / 2, y - hh * 0.5, hw, hh * 0.9);
+      } else if (h.type === "disappear") {
+        const isSolid = Math.sin(time * h.speed + h.phase) >= -0.2;
+        if (isSolid) {
+          ctx.fillStyle = "rgba(16, 185, 129, 0.35)";
+          ctx.strokeStyle = "#10b981";
+        } else {
+          ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+          ctx.strokeStyle = "#f43f5e";
+          ctx.setLineDash([6, 4]);
+        }
+        ctx.lineWidth = Math.max(1.5, 3 * depth);
+        ctx.fillRect(hx - hw / 2, y - hh * 0.45, hw, hh * 0.85);
+        ctx.strokeRect(hx - hw / 2, y - hh * 0.45, hw, hh * 0.85);
+        ctx.setLineDash([]);
       } else if (h.type === "rotor") {
         const angle = time * h.speed + h.phase;
         ctx.translate(hx, y - hh * 0.6);
