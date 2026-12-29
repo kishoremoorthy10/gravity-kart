@@ -135,7 +135,13 @@ export class GravityKartGame {
     }
     this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
-    this.track.update(dt, this.kart.speed, this.mode === "playing");
+    this.track.update(
+      dt,
+      this.kart.speed,
+      this.mode === "playing",
+      this.kart.surfaceIndex,
+      this.kart.offsetX
+    );
 
     if (this.mode === "playing") {
       this.tutorial.update(dt, {

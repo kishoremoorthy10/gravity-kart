@@ -33,6 +33,7 @@ export class TrackEnvironment {
     this.currentSectionHadCollision = false;
     this.lastSectionId = -1;
     this.cornerBonusFlash = 0;
+    this.activeRoute = "SAFE"; // "SAFE" | "SHORTCUT" | "RISKY CEILING"
   }
 
   _buildCircuit() {
@@ -204,10 +205,32 @@ export class TrackEnvironment {
       platform: seg.platform,
       onBoost,
       label: seg.label,
+      activeRoute: this.activeRoute,
     };
   }
 
-  update(dt, speed, isPlaying = false) {
+  /**
+   * Determines which alternate racing route the player is currently riding
+   * based on track position, lane offset, and gravity orientation.
+   * All routes stay synchronized and converge cleanly to the finish line.
+   */
+  _updateActiveRoute(surfaceIndex, offsetX) {
+    const seg = this.getSegmentAt(this.position);
+    if (!seg.split) {
+      this.activeRoute = surfaceIndex === 2 ? "RISKY CEILING" : "SAFE";
+      return;
+    }
+
+    if (surfaceIndex === 2) {
+      this.activeRoute = "RISKY CEILING";
+    } else if (offsetX > 0.2 || surfaceIndex === 1 || surfaceIndex === 3) {
+      this.activeRoute = "SHORTCUT";
+    } else {
+      this.activeRoute = "SAFE";
+    }
+  }
+
+  update(dt, speed, isPlaying = false, surfaceIndex = 0, offsetX = 0) {
     this.boostCooldown = Math.max(0, this.boostCooldown - dt);
     this.cornerBonusFlash = Math.max(0, this.cornerBonusFlash - dt * 1.4);
     const prevPos = this.position;
@@ -223,11 +246,18 @@ export class TrackEnvironment {
     }
 
     if (isPlaying) {
+      this._updateActiveRoute(surfaceIndex, offsetX);
       const seg = this.getSegmentAt(this.position);
       if (this.lastSectionId !== -1 && seg.sectionId !== this.lastSectionId) {
         if (!this.currentSectionHadCollision) {
           this.cleanStreak += 1;
-          this.score += 250 * Math.min(this.cleanStreak, 4);
+          const routeBonus =
+            this.activeRoute === "RISKY CEILING"
+              ? 500
+              : this.activeRoute === "SHORTCUT"
+                ? 350
+                : 250;
+          this.score += routeBonus * Math.min(this.cleanStreak, 4);
           this.cornerBonusFlash = 1;
         }
         this.currentSectionHadCollision = false;
