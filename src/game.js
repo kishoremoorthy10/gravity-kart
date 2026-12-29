@@ -3,6 +3,7 @@ import { CanvasScaler } from "./engine/canvas.js";
 import { InputManager } from "./engine/input.js";
 import { GameLoop } from "./engine/loop.js";
 import { HudController } from "./ui/hud.js";
+import { TutorialController } from "./ui/tutorial.js";
 import { KartEntity } from "./world/kart.js";
 import { TrackEnvironment } from "./world/track.js";
 
@@ -20,6 +21,7 @@ export class GravityKartGame {
     );
     this.input = new InputManager();
     this.hud = new HudController();
+    this.tutorial = new TutorialController();
 
     this.track = new TrackEnvironment(
       CONFIG.VIRTUAL_WIDTH,
@@ -61,26 +63,31 @@ export class GravityKartGame {
   startRace() {
     this.kart.reset();
     this.track.reset();
+    this.tutorial.reset();
     this.mode = "playing";
     this.hud.setMode(this.mode);
+    this.tutorial.show();
   }
 
   pauseRace() {
     if (this.mode !== "playing") return;
     this.mode = "paused";
     this.hud.setMode(this.mode);
+    this.tutorial.hide();
   }
 
   resumeRace() {
     if (this.mode !== "paused") return;
     this.mode = "playing";
     this.hud.setMode(this.mode);
+    this.tutorial.show();
   }
 
   returnToTitle() {
     this.kart.reset();
     this.mode = "title";
     this.hud.setMode(this.mode);
+    this.tutorial.hide();
   }
 
   update(dt) {
@@ -128,6 +135,14 @@ export class GravityKartGame {
     this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
     this.track.update(dt, this.kart.speed);
+
+    if (this.mode === "playing") {
+      this.tutorial.update(dt, {
+        speed: this.kart.speed,
+        offsetX: this.kart.offsetX,
+        surfaceIndex: this.kart.surfaceIndex,
+      });
+    }
 
     this.hud.update({
       fps: this.loop.fps,

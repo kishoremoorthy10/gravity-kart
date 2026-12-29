@@ -157,6 +157,41 @@ body {
   text-shadow: 0 0 18px rgba(56, 189, 248, 0.5);
 }
 
+/* Interactive Level 1 Tutorial Banner */
+.tutorial-banner {
+  position: absolute;
+  top: clamp(74px, 10vh, 96px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 20px;
+  border-radius: 12px;
+  background: rgba(8, 15, 30, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  text-align: center;
+  max-width: min(560px, 88vw);
+}
+
+.tutorial-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+}
+
+.tutorial-hint {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 /* Overlays */
 .overlay {
   position: absolute;
