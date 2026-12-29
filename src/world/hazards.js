@@ -6,11 +6,32 @@
 export class HazardManager {
   constructor(trackLength) {
     this.trackLength = trackLength;
-    this.hazards = this._createHazards();
+    this.level = 1;
+    this.hazards = this._createHazards(1);
     this.hitCooldown = 0;
   }
 
-  _createHazards() {
+  setLevel(level, trackLength) {
+    this.level = level;
+    this.trackLength = trackLength;
+    this.hazards = this._createHazards(level);
+    this.hitCooldown = 0;
+  }
+
+  _createHazards(level = 1) {
+    if (level === 2) {
+      return [
+        { type: "barrier", name: "LASER GATE", z: 1600, width: 0.44, phase: 0.0, speed: 1.9, surface: 0 },
+        { type: "spikes", name: "ENERGY SPIKES", z: 3200, width: 0.36, lane: -0.28, surface: 0 },
+        { type: "rotor", name: "ROTATING BEAM", z: 5000, width: 0.56, phase: 0.8, speed: 2.2, surface: null },
+        { type: "gap", name: "TRACK GAP", z: 6800, width: 0.5, lane: 0.0, surface: 0 },
+        { type: "barrier", name: "CEILING GATE", z: 8600, width: 0.44, phase: 1.5, speed: 2.0, surface: 2 },
+        { type: "spikes", name: "SPIKE STRIP", z: 10400, width: 0.38, lane: 0.25, surface: 0 },
+        { type: "rotor", name: "TWIN ROTOR", z: 12200, width: 0.58, phase: 2.4, speed: 2.4, surface: null },
+        { type: "barrier", name: "FINAL GATE", z: 14600, width: 0.42, phase: 0.4, speed: 2.1, surface: 0 },
+      ];
+    }
+
     return [
       { type: "barrier", name: "MOVING BARRIER", z: 2200, width: 0.42, phase: 0.0, speed: 1.4, surface: 0 },
       { type: "spikes", name: "ENERGY SPIKES", z: 4800, width: 0.34, lane: -0.25, surface: 0 },

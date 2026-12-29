@@ -80,8 +80,8 @@ export class GravityKartGame {
     this.raceTime = 0;
     this.timeLimit = level === 1 ? 120 : 100;
     this.kart.reset();
-    this.track.reset();
-    this.hazards.reset();
+    this.track.setLevel(level);
+    this.hazards.setLevel(level, this.track.trackLength);
     this.activeWarning = null;
     this.tutorial.reset();
     this.mode = "playing";

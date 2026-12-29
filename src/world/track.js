@@ -27,6 +27,7 @@ export class TrackEnvironment {
     this.totalLaps = 3;
     this.finished = false;
     this.boostCooldown = 0;
+    this.level = 1;
 
     // Clean corner & score tracking
     this.score = 0;
@@ -121,6 +122,47 @@ export class TrackEnvironment {
       gate: true,
       label: "FLOOR SPRINT",
     });
+
+    return segs;
+  }
+
+  setLevel(level = 1) {
+    this.level = level;
+    this.segments = level === 2 ? this._buildLevel2Circuit() : this._buildCircuit();
+    this.trackLength = this.segments.length * this.segmentLength;
+    this.reset();
+  }
+
+  _buildLevel2Circuit() {
+    const segs = [];
+    let sectionCounter = 0;
+    const pushSection = (count, props) => {
+      const sectionId = sectionCounter;
+      sectionCounter += 1;
+      for (let i = 0; i < count; i += 1) {
+        segs.push({
+          sectionId,
+          curve: props.curve || 0,
+          widthScale: props.widthScale || 0.85,
+          split: Boolean(props.split),
+          gravityZone: props.gravityZone || "any",
+          targetSurface: props.targetSurface ?? null,
+          platform: Boolean(props.platform),
+          boost: props.boost ? i % 3 === 0 : false,
+          gate: Boolean(props.gate && i === 0),
+          isCorner: Math.abs(props.curve || 0) >= 0.45,
+          label: props.label || "",
+        });
+      }
+    };
+
+    pushSection(14, { curve: 0, widthScale: 0.9, boost: true, targetSurface: 0, label: "NEBULA RUN" });
+    pushSection(20, { curve: 1.15, widthScale: 0.82, platform: true, gravityZone: "inverted", targetSurface: 1, gate: true, label: "NARROW RIGHT WALL" });
+    pushSection(24, { curve: -0.7, widthScale: 1.05, split: true, boost: true, gate: true, label: "SPLIT CHICANE" });
+    pushSection(22, { curve: 0.95, widthScale: 0.78, platform: true, gravityZone: "inverted", targetSurface: 2, gate: true, label: "CEILING BRIDGE" });
+    pushSection(20, { curve: -1.1, widthScale: 0.8, platform: true, gravityZone: "inverted", targetSurface: 3, gate: true, label: "LEFT WALL DROP" });
+    pushSection(22, { curve: 0.65, widthScale: 1.02, split: true, boost: true, gate: true, label: "FINAL FORK" });
+    pushSection(20, { curve: 0, widthScale: 0.92, gravityZone: "normal", targetSurface: 0, boost: true, gate: true, label: "FINISH SPRINT" });
 
     return segs;
   }
@@ -279,11 +321,17 @@ export class TrackEnvironment {
     const theme = CONFIG.THEME;
     const primary = inverted ? theme.roadEdgeMagenta : theme.roadEdgeCyan;
 
-    // 1. Sky gradient
+    // 1. Sky gradient (Level 2 uses a unique violet/amber Solar Nebula palette)
     const sky = ctx.createLinearGradient(0, 0, 0, hy);
-    sky.addColorStop(0, theme.skyTop);
-    sky.addColorStop(0.75, theme.skyMid);
-    sky.addColorStop(1, inverted ? "#2a0b24" : "#0b2545");
+    if (this.level === 2) {
+      sky.addColorStop(0, "#120624");
+      sky.addColorStop(0.7, "#2e1042");
+      sky.addColorStop(1, inverted ? "#4c1d2e" : "#78350f");
+    } else {
+      sky.addColorStop(0, theme.skyTop);
+      sky.addColorStop(0.75, theme.skyMid);
+      sky.addColorStop(1, inverted ? "#2a0b24" : "#0b2545");
+    }
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, hy + 2);
 
