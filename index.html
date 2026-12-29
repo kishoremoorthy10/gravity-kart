@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gravity Kart</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div id="viewport" class="game-viewport">
+      <canvas id="game-canvas" aria-label="Gravity Kart Game Canvas"></canvas>
+
+      <!-- Minimal HUD Overlay -->
+      <div id="hud" class="hud hidden" aria-hidden="true">
+        <div class="hud-top">
+          <div class="hud-panel">
+            <span class="hud-label">POS</span>
+            <span id="hud-pos" class="hud-value">1<small>/8</small></span>
+          </div>
+          <div class="hud-panel hud-center">
+            <span class="hud-label">LAP</span>
+            <span id="hud-lap" class="hud-value">1<small>/3</small></span>
+          </div>
+          <div class="hud-panel hud-right">
+            <span class="hud-label">FPS</span>
+            <span id="hud-fps" class="hud-value hud-mono">60</span>
+          </div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="hud-panel hud-gravity">
+            <span class="hud-label">GRAV FIELD</span>
+            <span id="hud-gravity" class="hud-pill">NORMAL</span>
+          </div>
+          <div class="hud-panel hud-speed">
+            <span id="hud-speed" class="hud-speed-value">000</span>
+            <span class="hud-label">KM/H</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title / Start Overlay -->
+      <div id="overlay-title" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">PHASE 1 // CORE ENGINE READY</p>
+          <h1 class="game-title">GRAVITY<span>KART</span></h1>
+          <p class="subtitle">
+            Anti-gravity racing engine initialized with scalable 60fps Canvas rendering.
+          </p>
+          <div class="actions">
+            <button id="btn-start" class="btn btn-primary" type="button">
+              Launch Track
+            </button>
+          </div>
+          <div class="controls-hint">
+            <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Steer &amp; Throttle</span>
+            <span><kbd>Space</kbd> Flip Gravity</span>
+            <span><kbd>P</kbd> Pause</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="overlay-pause" class="overlay hidden">
+        <div class="overlay-card overlay-card-sm">
+          <p class="eyebrow">SYSTEM PAUSED</p>
+          <h2 class="pause-title">RACE ON HOLD</h2>
+          <div class="actions">
+            <button id="btn-resume" class="btn btn-primary" type="button">
+              Resume
+            </button>
+            <button id="btn-restart" class="btn btn-secondary" type="button">
+              Return to Menu
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

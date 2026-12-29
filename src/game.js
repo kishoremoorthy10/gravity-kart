@@ -1,0 +1,129 @@
+import { CONFIG } from "./config.js";
+import { CanvasScaler } from "./engine/canvas.js";
+import { InputManager } from "./engine/input.js";
+import { GameLoop } from "./engine/loop.js";
+import { HudController } from "./ui/hud.js";
+import { KartEntity } from "./world/kart.js";
+import { TrackEnvironment } from "./world/track.js";
+
+/**
+ * Main Gravity Kart game coordinator.
+ * Manages state transitions (title -> playing -> paused) and orchestrates
+ * engine, world, and UI modules.
+ */
+export class GravityKartGame {
+  constructor(canvas) {
+    this.scaler = new CanvasScaler(
+      canvas,
+      CONFIG.VIRTUAL_WIDTH,
+      CONFIG.VIRTUAL_HEIGHT
+    );
+    this.input = new InputManager();
+    this.hud = new HudController();
+
+    this.track = new TrackEnvironment(
+      CONFIG.VIRTUAL_WIDTH,
+      CONFIG.VIRTUAL_HEIGHT
+    );
+    this.kart = new KartEntity(
+      CONFIG.VIRTUAL_WIDTH / 2,
+      CONFIG.VIRTUAL_HEIGHT * 0.78
+    );
+
+    this.mode = "title"; // "title" | "playing" | "paused"
+    this.elapsedTime = 0;
+
+    this.loop = new GameLoop({
+      update: (dt) => this.update(dt),
+      render: () => this.render(),
+      maxDelta: CONFIG.MAX_DELTA,
+    });
+
+    this._bindUI();
+  }
+
+  _bindUI() {
+    const startBtn = document.getElementById("btn-start");
+    const resumeBtn = document.getElementById("btn-resume");
+    const restartBtn = document.getElementById("btn-restart");
+
+    startBtn?.addEventListener("click", () => this.startRace());
+    resumeBtn?.addEventListener("click", () => this.resumeRace());
+    restartBtn?.addEventListener("click", () => this.returnToTitle());
+  }
+
+  init() {
+    this.hud.setMode(this.mode);
+    this.loop.start();
+  }
+
+  startRace() {
+    this.kart.reset();
+    this.mode = "playing";
+    this.hud.setMode(this.mode);
+  }
+
+  pauseRace() {
+    if (this.mode !== "playing") return;
+    this.mode = "paused";
+    this.hud.setMode(this.mode);
+  }
+
+  resumeRace() {
+    if (this.mode !== "paused") return;
+    this.mode = "playing";
+    this.hud.setMode(this.mode);
+  }
+
+  returnToTitle() {
+    this.kart.reset();
+    this.mode = "title";
+    this.hud.setMode(this.mode);
+  }
+
+  update(dt) {
+    // Global pause toggle
+    if (
+      this.input.consumePress("KeyP") ||
+      this.input.consumePress("Escape")
+    ) {
+      if (this.mode === "playing") {
+        this.pauseRace();
+      } else if (this.mode === "paused") {
+        this.resumeRace();
+      }
+    }
+
+    if (this.mode === "paused") {
+      this.input.endFrame();
+      return;
+    }
+
+    this.elapsedTime += dt;
+
+    if (this.mode === "playing" && this.input.consumePress("Space")) {
+      this.kart.toggleGravity();
+    }
+
+    const steering = this.mode === "playing" ? this.input.getSteering() : 0;
+    const throttle = this.mode === "playing" ? this.input.getThrottle() : 0;
+
+    this.kart.update(dt, steering, throttle, this.mode === "playing");
+    this.track.update(dt, this.kart.speed);
+
+    this.hud.update({
+      fps: this.loop.fps,
+      speed: this.kart.speed,
+      gravityInverted: this.kart.gravityInverted,
+    });
+
+    this.input.endFrame();
+  }
+
+  render() {
+    const ctx = this.scaler.ctx;
+    this.scaler.clear();
+    this.track.render(ctx, this.elapsedTime, this.kart.gravityInverted);
+    this.kart.render(ctx, this.elapsedTime);
+  }
+}
