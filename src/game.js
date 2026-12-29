@@ -82,6 +82,7 @@ export class GravityKartGame {
     this.raceTime = 0;
     this.timeLimit = level === 1 ? 120 : 100;
     this.kart.reset();
+    this.kart.strictEnergy = level === 2;
     this.track.setLevel(level);
     this.hazards.setLevel(level, this.track.trackLength);
     this.switches.reset(this.track.trackLength);
@@ -233,6 +234,7 @@ export class GravityKartGame {
       score: this.track.score,
       lap: this.track.currentLap,
       totalLaps: this.track.totalLaps,
+      energy: this.kart.gravityEnergy,
     });
 
     this.input.endFrame();

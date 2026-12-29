@@ -33,6 +33,14 @@ export class KartEntity {
     this.gravityInverted = false;
     this.gravityCooldown = 0;
     this.gravityFlash = 0;
+    this.gravityEnergy = this.maxGravityEnergy;
+
+    // Strict gravity-energy resource system (used heavily in Level 2)
+    this.gravityEnergy = 100;
+    this.maxGravityEnergy = 100;
+    this.strictEnergy = false;
+    this.switchCost = 25;
+    this.energyRechargeRate = 4;
 
     // Normalized tunnel coordinates for smooth surface-to-surface transition
     this.attachX = 0; // -1..1
@@ -59,6 +67,7 @@ export class KartEntity {
     this.gravityInverted = false;
     this.gravityCooldown = 0;
     this.gravityFlash = 0;
+    this.gravityEnergy = this.maxGravityEnergy;
     this.attachX = 0;
     this.attachY = 0;
     this.attachVelX = 0;
@@ -75,6 +84,10 @@ export class KartEntity {
    */
   rotateGravity(step = 1) {
     if (this.gravityCooldown > 0) return false;
+    if (this.strictEnergy && this.gravityEnergy < this.switchCost) return false;
+    if (this.strictEnergy) {
+      this.gravityEnergy = Math.max(0, this.gravityEnergy - this.switchCost);
+    }
     this.surfaceIndex = (this.surfaceIndex + step + SURFACES.length) % SURFACES.length;
     const surf = SURFACES[this.surfaceIndex];
     this.surfaceLabel = surf.label;
@@ -131,6 +144,12 @@ export class KartEntity {
     this.gravityCooldown = Math.max(0, this.gravityCooldown - dt);
     this.gravityFlash = Math.max(0, this.gravityFlash - dt * 3.0);
     this.collisionTimer = Math.max(0, this.collisionTimer - dt * 3.2);
+    if (isPlaying && this.strictEnergy && this.gravityEnergy < this.maxGravityEnergy) {
+      this.gravityEnergy = Math.min(
+        this.maxGravityEnergy,
+        this.gravityEnergy + this.energyRechargeRate * dt
+      );
+    }
     this._updateSparks(dt);
 
     // Smooth 4-surface gravity acceleration & magnetic attachment physics

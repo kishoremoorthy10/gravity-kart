@@ -10,6 +10,8 @@ export class HudController {
     this.fps = document.getElementById("hud-fps");
     this.speed = document.getElementById("hud-speed");
     this.gravity = document.getElementById("hud-gravity");
+    this.energyBar = document.getElementById("hud-energy-bar");
+    this.energyText = document.getElementById("hud-energy-text");
     this.overlayTitle = document.getElementById("overlay-title");
     this.overlayPause = document.getElementById("overlay-pause");
     this.overlayWin = document.getElementById("overlay-win");
@@ -58,7 +60,7 @@ export class HudController {
     this.hud.classList.remove("hidden");
   }
 
-  update({ fps, speed, gravityInverted, surfaceLabel, score, lap, totalLaps }) {
+  update({ fps, speed, gravityInverted, surfaceLabel, score, lap, totalLaps, energy }) {
     if (this.score) {
       this.score.textContent = String(score ?? 0);
     }
@@ -67,6 +69,17 @@ export class HudController {
     }
     this.fps.textContent = String(fps);
     this.speed.textContent = String(Math.round(speed)).padStart(3, "0");
+
+    if (energy !== undefined && this.energyBar && this.energyText) {
+      const pct = Math.max(0, Math.min(100, Math.round(energy)));
+      this.energyBar.style.width = `${pct}%`;
+      this.energyText.textContent = `${pct}%`;
+      if (pct < 30) {
+        this.energyBar.classList.add("low");
+      } else {
+        this.energyBar.classList.remove("low");
+      }
+    }
 
     this.gravity.textContent = surfaceLabel || (gravityInverted ? "CEILING" : "FLOOR");
     if (gravityInverted) {
