@@ -103,8 +103,12 @@ export class GravityKartGame {
 
     this.elapsedTime += dt;
 
-    if (this.mode === "playing" && this.input.consumePress("Space")) {
-      this.kart.toggleGravity();
+    if (this.mode === "playing") {
+      if (this.input.consumePress("Space") || this.input.consumePress("KeyE")) {
+        this.kart.rotateGravity(1);
+      } else if (this.input.consumePress("KeyQ")) {
+        this.kart.rotateGravity(-1);
+      }
     }
 
     const steering = this.mode === "playing" ? this.input.getSteering() : 0;
@@ -129,6 +133,7 @@ export class GravityKartGame {
       fps: this.loop.fps,
       speed: Math.abs(this.kart.speed),
       gravityInverted: this.kart.gravityInverted,
+      surfaceLabel: this.kart.surfaceLabel,
     });
 
     this.input.endFrame();

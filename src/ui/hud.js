@@ -33,15 +33,14 @@ export class HudController {
     this.hud.classList.remove("hidden");
   }
 
-  update({ fps, speed, gravityInverted }) {
+  update({ fps, speed, gravityInverted, surfaceLabel }) {
     this.fps.textContent = String(fps);
     this.speed.textContent = String(Math.round(speed)).padStart(3, "0");
 
+    this.gravity.textContent = surfaceLabel || (gravityInverted ? "CEILING" : "FLOOR");
     if (gravityInverted) {
-      this.gravity.textContent = "INVERTED";
       this.gravity.classList.add("inverted");
     } else {
-      this.gravity.textContent = "NORMAL";
       this.gravity.classList.remove("inverted");
     }
   }

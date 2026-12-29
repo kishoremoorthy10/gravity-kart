@@ -1,29 +1,45 @@
 import { CONFIG } from "../config.js";
 
+const SURFACES = [
+  { id: "floor", label: "FLOOR", angle: 0, anchorX: 0, anchorY: 0, nx: 0, ny: -1 },
+  { id: "right", label: "RIGHT WALL", angle: -Math.PI / 2, anchorX: 0.78, anchorY: -0.5, nx: -1, ny: 0 },
+  { id: "ceiling", label: "CEILING", angle: Math.PI, anchorX: 0, anchorY: -1, nx: 0, ny: 1 },
+  { id: "left", label: "LEFT WALL", angle: Math.PI / 2, anchorX: -0.78, anchorY: -0.5, nx: 1, ny: 0 },
+];
+
 /**
  * Player-controlled futuristic gravity kart.
- * Handles acceleration, braking, smooth speed-dependent steering with drift feel,
- * barrier collision detection with bounce & sparks, and high-detail canvas rendering.
+ * Supports 4 connected track orientations: floor, right wall, ceiling, and left wall.
+ * Uses gravity acceleration, momentum preservation, and magnetic surface attachment.
  */
 export class KartEntity {
   constructor(centerX, baseY) {
     this.centerX = centerX;
     this.baseY = baseY;
+    this.ceilingY = 176;
+    this.wallHalfSpan = 360;
 
     // Spatial & physics state
     this.offsetX = 0; // Normalized position across track (-1..1)
     this.velX = 0; // Normalized lateral velocity
     this.speed = CONFIG.ENVIRONMENT.cruiseSpeed;
-    this.tilt = 0; // Visual roll angle (radians)
+    this.tilt = 0; // Visual steering roll angle (radians)
     this.pitch = 0; // Visual forward/back pitch offset (px)
     this.throttleInput = 0;
 
-    // Gravity state (0 = normal floor surface, 1 = inverted ceiling surface)
+    // 4-surface gravity orientation & smooth physics transition
+    this.surfaceIndex = 0; // 0: floor, 1: right, 2: ceiling, 3: left
+    this.surfaceLabel = SURFACES[0].label;
     this.gravityInverted = false;
-    this.gravityMix = 0; // Smoothly interpolated transition value
     this.gravityCooldown = 0;
     this.gravityFlash = 0;
-    this.ceilingY = 176; // Connected upper track surface anchor
+
+    // Normalized tunnel coordinates for smooth surface-to-surface transition
+    this.attachX = 0; // -1..1
+    this.attachY = 0; // 0 (floor) .. -1 (ceiling)
+    this.attachVelX = 0;
+    this.attachVelY = 0;
+    this.currentAngle = 0;
 
     // Collision feedback
     this.collisionTimer = 0;
@@ -38,23 +54,40 @@ export class KartEntity {
     this.tilt = 0;
     this.pitch = 0;
     this.throttleInput = 0;
+    this.surfaceIndex = 0;
+    this.surfaceLabel = SURFACES[0].label;
     this.gravityInverted = false;
-    this.gravityMix = 0;
     this.gravityCooldown = 0;
     this.gravityFlash = 0;
+    this.attachX = 0;
+    this.attachY = 0;
+    this.attachVelX = 0;
+    this.attachVelY = 0;
+    this.currentAngle = 0;
     this.collisionTimer = 0;
     this.collisionSide = 0;
     this.sparks = [];
   }
 
-  toggleGravity() {
+  /**
+   * Cycles or rotates gravity orientation across floor, right wall, ceiling, and left wall.
+   * @param {number} step +1 (right/CCW) or -1 (left/CW)
+   */
+  rotateGravity(step = 1) {
     if (this.gravityCooldown > 0) return false;
-    this.gravityInverted = !this.gravityInverted;
+    this.surfaceIndex = (this.surfaceIndex + step + SURFACES.length) % SURFACES.length;
+    const surf = SURFACES[this.surfaceIndex];
+    this.surfaceLabel = surf.label;
+    this.gravityInverted = surf.id !== "floor";
     this.gravityCooldown = CONFIG.KART.gravityCooldown;
     this.gravityFlash = 1;
-    // Brief forward magnetic impulse on surface switch
-    this.speed = Math.min(CONFIG.ENVIRONMENT.boostSpeed, this.speed + 28);
+    // Preserve momentum with subtle forward magnetic impulse
+    this.speed = Math.min(CONFIG.ENVIRONMENT.boostSpeed, this.speed + 26);
     return true;
+  }
+
+  toggleGravity() {
+    return this.rotateGravity(1);
   }
 
   _spawnSparks(side, count = 8) {
@@ -100,14 +133,25 @@ export class KartEntity {
     this.collisionTimer = Math.max(0, this.collisionTimer - dt * 3.2);
     this._updateSparks(dt);
 
-    // Smooth gravity transition between connected floor (0) and ceiling (1) surfaces
-    const targetMix = this.gravityInverted ? 1 : 0;
-    const step = phys.gravityTransitionSpeed * dt;
-    if (Math.abs(targetMix - this.gravityMix) <= step) {
-      this.gravityMix = targetMix;
-    } else {
-      this.gravityMix += Math.sign(targetMix - this.gravityMix) * step;
-    }
+    // Smooth 4-surface gravity acceleration & magnetic attachment physics
+    const surf = SURFACES[this.surfaceIndex];
+    const targetX = surf.id === "floor" || surf.id === "ceiling" ? this.offsetX : surf.anchorX;
+    const targetY = surf.id === "floor" || surf.id === "ceiling" ? surf.anchorY : -0.5 + this.offsetX * 0.35;
+
+    const gravityAccel = 18.0;
+    const attachDamping = Math.exp(-8.5 * dt);
+    this.attachVelX += (targetX - this.attachX) * gravityAccel * dt;
+    this.attachVelY += (targetY - this.attachY) * gravityAccel * dt;
+    this.attachVelX *= attachDamping;
+    this.attachVelY *= attachDamping;
+    this.attachX += this.attachVelX * dt;
+    this.attachY += this.attachVelY * dt;
+
+    // Smooth shortest-path angle interpolation toward target surface orientation
+    let angleDiff = surf.angle - this.currentAngle;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    this.currentAngle += angleDiff * Math.min(1, dt * 10);
 
     if (!isPlaying) {
       // Smooth showcase drift on title screen
@@ -221,24 +265,20 @@ export class KartEntity {
       ? CONFIG.THEME.kartInverted
       : CONFIG.THEME.kartAccent;
     const secondary = this.gravityInverted ? "#fbbf24" : "#22d3ee";
-    // Eased transition between connected floor and ceiling surfaces (never falls off)
-    const t = this.gravityMix;
-    const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    const surfaceY = this.baseY + (this.ceilingY - this.baseY) * eased;
-
-    const hoverSign = this.gravityInverted ? -1 : 1;
-    const hoverY = Math.sin(time * 5.2) * 4.5 * hoverSign + this.pitch * hoverSign;
+    // Position & orientation from smooth 4-surface gravity attachment
+    const surf = SURFACES[this.surfaceIndex];
+    const hoverX = Math.sin(time * 5.2) * 3.5 * surf.nx;
+    const hoverY = Math.sin(time * 5.2) * 3.5 * surf.ny + this.pitch * surf.ny;
     const speedRatio = Math.max(0, this.speed / CONFIG.ENVIRONMENT.maxSpeed);
 
-    const x = this.centerX + this.offsetX * 360;
-    const y = surfaceY + hoverY;
-    const flipRotation = eased * Math.PI; // Smooth 180° roll onto ceiling surface
-    const midFlipPulse = 1 + Math.sin(eased * Math.PI) * 0.08;
+    const x = this.centerX + this.attachX * this.wallHalfSpan + hoverX;
+    const y = this.baseY + this.attachY * (this.baseY - this.ceilingY) + hoverY;
+    const pulse = 1 + this.gravityFlash * 0.08;
 
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(this.tilt + flipRotation);
-    ctx.scale(midFlipPulse, midFlipPulse);
+    ctx.rotate(this.tilt + this.currentAngle);
+    ctx.scale(pulse, pulse);
 
     // 1. Ground shadow (stays on track surface)
     ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
