@@ -1,4 +1,5 @@
 import { CONFIG } from "./config.js";
+import { AudioEngine } from "./engine/audio.js";
 import { CanvasScaler } from "./engine/canvas.js";
 import { InputManager } from "./engine/input.js";
 import { GameLoop } from "./engine/loop.js";
@@ -22,6 +23,7 @@ export class GravityKartGame {
       CONFIG.VIRTUAL_HEIGHT
     );
     this.input = new InputManager();
+    this.audio = new AudioEngine();
     this.hud = new HudController();
     this.tutorial = new TutorialController();
 
@@ -78,6 +80,7 @@ export class GravityKartGame {
   }
 
   startRace(level = 1) {
+    this.audio.unlock();
     this.currentLevel = level;
     this.raceTime = 0;
     this.timeLimit = level === 1 ? 120 : 100;
@@ -143,9 +146,9 @@ export class GravityKartGame {
 
     if (this.mode === "playing") {
       if (this.input.consumePress("Space") || this.input.consumePress("KeyE")) {
-        this.kart.rotateGravity(1);
+        if (this.kart.rotateGravity(1)) this.audio.playGravitySwitch();
       } else if (this.input.consumePress("KeyQ")) {
-        this.kart.rotateGravity(-1);
+        if (this.kart.rotateGravity(-1)) this.audio.playGravitySwitch();
       }
     }
 
@@ -163,8 +166,10 @@ export class GravityKartGame {
     if (collided) {
       this.shakeTimer = 0.22;
       this.track.recordCollision();
+      this.audio.playCollision();
     }
     this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    this.audio.setEngine(this.kart.speed, this.mode === "playing");
 
     this.track.update(
       dt,
@@ -187,6 +192,7 @@ export class GravityKartGame {
         this.kart.collisionTimer = 1;
         this.shakeTimer = 0.3;
         this.track.recordCollision();
+        this.audio.playCollision();
       }
 
       if (this.currentLevel === 2) {
@@ -197,6 +203,7 @@ export class GravityKartGame {
         );
         if (switchBonus > 0) {
           this.track.score += switchBonus;
+          this.audio.playSwitchActivate();
         }
       }
 
@@ -279,6 +286,24 @@ export class GravityKartGame {
       );
     }
     this.kart.render(ctx, this.elapsedTime);
+
+    // Lightweight high-speed radial lines
+    if (this.mode === "playing" && this.kart.speed > 420) {
+      const intensity = Math.min(1, (this.kart.speed - 420) / 300);
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(intensity * 0.28).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      const w = CONFIG.VIRTUAL_WIDTH;
+      const h = CONFIG.VIRTUAL_HEIGHT;
+      for (let i = 0; i < 8; i += 1) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const yOff = ((this.elapsedTime * 520 + i * 95) % h);
+        ctx.beginPath();
+        ctx.moveTo(w / 2 + side * (w * 0.38), yOff);
+        ctx.lineTo(w / 2 + side * (w * 0.49), yOff + 48);
+        ctx.stroke();
+      }
+    }
+
     ctx.restore();
   }
 }
